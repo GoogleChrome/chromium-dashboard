@@ -987,13 +987,21 @@ class SearchFunctionsTest(testing_config.CustomTestCase):
 
     def test_process_query__show_flags_use_separate_scope_caches(self):
         """Each combination of show_* flags is cached separately."""
-        self.assertEqual(2, search.process_query('')[1])
-        self.assertEqual(3, search.process_query('', show_unlisted=True)[1])
-        self.assertEqual(3, search.process_query('', show_enterprise=True)[1])
-        # Repeat them so they are served from the cache.
-        self.assertEqual(2, search.process_query('')[1])
-        self.assertEqual(3, search.process_query('', show_unlisted=True)[1])
-        self.assertEqual(3, search.process_query('', show_enterprise=True)[1])
+
+        def names(**kwargs):
+            return [f['name'] for f in search.process_query('', **kwargs)[0]]
+
+        # The second pass is served from the cache.
+        for _ in range(2):
+            self.assertEqual(['feature 1', 'feature 2'], names())
+            self.assertEqual(
+                ['feature 1', 'feature 2', 'feature 3'],
+                names(show_unlisted=True),
+            )
+            self.assertEqual(
+                ['feature 1', 'feature 2', 'feature 4'],
+                names(show_enterprise=True),
+            )
 
     def test_process_query__joined_sort_not_cached(self):
         """Sorts on joined models are recomputed every time."""
