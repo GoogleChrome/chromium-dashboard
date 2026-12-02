@@ -1285,6 +1285,33 @@ class FeatureHelpersTest(testing_config.CustomTestCase):
             [(f['name'], f.get('first_of_section', False)) for f in features],
         )
 
+    def test_get_features_by_impl_status__section_emptied_by_deleted(self):
+        """A section whose only feature is deleted does not cause an error."""
+        self.feature_1.deleted = True  # The only impl_status 3 feature.
+        self.feature_1.put()
+
+        features = feature_helpers.get_features_by_impl_status()
+
+        self.assertEqual(
+            [('feature c', True), ('feature d', False), ('feature b', True)],
+            [(f['name'], f.get('first_of_section', False)) for f in features],
+        )
+
+    def test_get_features_by_impl_status__confidential_head(self):
+        """first_of_section moves past a confidential head the user can't see."""
+        self.feature_3.confidential = True  # Head of the impl_status 2 section.
+        self.feature_3.put()
+
+        testing_config.sign_in('other_user@example.com', 222)
+        features = feature_helpers.get_features_by_impl_status(
+            show_unlisted=True
+        )
+
+        self.assertEqual(
+            [('feature d', True), ('feature a', True), ('feature b', True)],
+            [(f['name'], f.get('first_of_section', False)) for f in features],
+        )
+
     @mock.patch('internals.feature_helpers.get_current_milestone_info')
     @mock.patch('internals.feature_helpers.datetime')
     def test_get_stale_features__none_stale(self, mock_dt, mock_mstone_info):
