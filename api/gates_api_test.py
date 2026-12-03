@@ -62,14 +62,14 @@ class GatesAdminAPITest(testing_config.CustomTestCase):
     def test_get__anon_forbidden(self):
         """Anonymous users are rejected with 403."""
         testing_config.sign_out()
-        with test_app.test_request_context('/api/v0/gates'):
+        with test_app.test_request_context('/api/v0/gatedefs'):
             with self.assertRaises(werkzeug.exceptions.Forbidden):
                 self.handler.do_get()
 
     def test_get__non_admin_forbidden(self):
         """Non-admin users are rejected with 403."""
         testing_config.sign_in('user@example.com', 123)
-        with test_app.test_request_context('/api/v0/gates'):
+        with test_app.test_request_context('/api/v0/gatedefs'):
             with self.assertRaises(werkzeug.exceptions.Forbidden):
                 self.handler.do_get()
 
@@ -82,7 +82,7 @@ class GatesAdminAPITest(testing_config.CustomTestCase):
         ).put()
         testing_config.sign_in('admin@example.com', 1)
 
-        with test_app.test_request_context('/api/v0/gates'):
+        with test_app.test_request_context('/api/v0/gatedefs'):
             actual = self.handler.do_get()
 
         self.assertIn('gates', actual)
@@ -124,10 +124,10 @@ class GatesAdminAPITest(testing_config.CustomTestCase):
         self.assertEqual(api_ship_gate['approvers'], ['example@chromium.org'])
 
     def test_get__with_id_method_not_allowed(self):
-        """GET on /api/v0/gates/<id> is rejected with 405."""
+        """GET on /api/v0/gatedefs/<id> is rejected with 405."""
         testing_config.sign_in('admin@example.com', 1)
         with test_app.test_request_context(
-            f'/api/v0/gates/{core_enums.GATE_PRIVACY_SHIP}'
+            f'/api/v0/gatedefs/{core_enums.GATE_PRIVACY_SHIP}'
         ):
             with self.assertRaises(werkzeug.exceptions.MethodNotAllowed):
                 self.handler.do_get(id=core_enums.GATE_PRIVACY_SHIP)
@@ -136,7 +136,7 @@ class GatesAdminAPITest(testing_config.CustomTestCase):
         """Anonymous users cannot PATCH gate definitions."""
         testing_config.sign_out()
         with test_app.test_request_context(
-            f'/api/v0/gates/{core_enums.GATE_PRIVACY_SHIP}',
+            f'/api/v0/gatedefs/{core_enums.GATE_PRIVACY_SHIP}',
             json={'approvers': ['a@example.com']},
         ):
             with self.assertRaises(werkzeug.exceptions.Forbidden):
@@ -146,7 +146,7 @@ class GatesAdminAPITest(testing_config.CustomTestCase):
         """Non-admin users cannot PATCH gate definitions."""
         testing_config.sign_in('user@example.com', 123)
         with test_app.test_request_context(
-            f'/api/v0/gates/{core_enums.GATE_PRIVACY_SHIP}',
+            f'/api/v0/gatedefs/{core_enums.GATE_PRIVACY_SHIP}',
             json={'approvers': ['a@example.com']},
         ):
             with self.assertRaises(werkzeug.exceptions.Forbidden):
@@ -156,7 +156,7 @@ class GatesAdminAPITest(testing_config.CustomTestCase):
         """Unknown gate type returns 404."""
         testing_config.sign_in('admin@example.com', 1)
         with test_app.test_request_context(
-            '/api/v0/gates/99999',
+            '/api/v0/gatedefs/99999',
             json={'approvers': ['a@example.com']},
         ):
             with self.assertRaises(werkzeug.exceptions.NotFound):
@@ -166,7 +166,7 @@ class GatesAdminAPITest(testing_config.CustomTestCase):
         """API Owners gates cannot be edited via PATCH."""
         testing_config.sign_in('admin@example.com', 1)
         with test_app.test_request_context(
-            f'/api/v0/gates/{core_enums.GATE_API_SHIP}',
+            f'/api/v0/gatedefs/{core_enums.GATE_API_SHIP}',
             json={'approvers': ['a@example.com']},
         ):
             with self.assertRaises(werkzeug.exceptions.BadRequest):
@@ -177,14 +177,14 @@ class GatesAdminAPITest(testing_config.CustomTestCase):
         testing_config.sign_in('admin@example.com', 1)
 
         with test_app.test_request_context(
-            f'/api/v0/gates/{core_enums.GATE_ENTERPRISE_SHIP}',
+            f'/api/v0/gatedefs/{core_enums.GATE_ENTERPRISE_SHIP}',
             json={'approvers': 'not-a-list'},
         ):
             with self.assertRaises(werkzeug.exceptions.BadRequest):
                 self.handler.do_patch(id=core_enums.GATE_ENTERPRISE_SHIP)
 
         with test_app.test_request_context(
-            f'/api/v0/gates/{core_enums.GATE_ENTERPRISE_SHIP}',
+            f'/api/v0/gatedefs/{core_enums.GATE_ENTERPRISE_SHIP}',
             json={'approvers': ['valid@example.com', 'not-an-email']},
         ):
             with self.assertRaises(werkzeug.exceptions.BadRequest):
@@ -204,7 +204,7 @@ class GatesAdminAPITest(testing_config.CustomTestCase):
 
         testing_config.sign_in('admin@example.com', 1)
         with test_app.test_request_context(
-            f'/api/v0/gates/{gate_type}',
+            f'/api/v0/gatedefs/{gate_type}',
             json={
                 'approvers': [
                     '  new1@example.com ',

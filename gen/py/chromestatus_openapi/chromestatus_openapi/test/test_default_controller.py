@@ -343,7 +343,7 @@ class TestDefaultController(BaseTestCase):
             'Accept': 'application/json',
         }
         response = self.client.open(
-            '/api/v0/gates',
+            '/api/v0/gatedefs',
             method='GET',
             headers=headers)
         self.assert200(response,
@@ -361,6 +361,23 @@ class TestDefaultController(BaseTestCase):
             '/api/v0/features/{feature_id}/gates'.format(feature_id=56),
             method='GET',
             headers=headers)
+        self.assert200(response,
+                       'Response body is : ' + response.data.decode('utf-8'))
+
+    def test_get_gates_for_features(self):
+        """Test case for get_gates_for_features
+
+        Get the gates of several features
+        """
+        query_string = [('feature_ids', [56])]
+        headers = { 
+            'Accept': 'application/json',
+        }
+        response = self.client.open(
+            '/api/v0/gates',
+            method='GET',
+            headers=headers,
+            query_string=query_string)
         self.assert200(response,
                        'Response body is : ' + response.data.decode('utf-8'))
 
@@ -931,7 +948,7 @@ class TestDefaultController(BaseTestCase):
             'XsrfToken': 'special-key',
         }
         response = self.client.open(
-            '/api/v0/gates/{id}'.format(id=56),
+            '/api/v0/gatedefs/{id}'.format(id=56),
             method='PATCH',
             headers=headers,
             data=json.dumps(update_gate_def_request),
