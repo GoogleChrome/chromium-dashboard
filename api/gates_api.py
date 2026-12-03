@@ -111,7 +111,7 @@ class GatesAdminAPI(basehandlers.APIHandler):
                 self.abort(
                     400, msg='Each approver must be an email address string'
                 )
-            email = entry.strip()
+            email = entry.strip().lower()
             if not email:
                 continue
             if not _is_valid_email(email):

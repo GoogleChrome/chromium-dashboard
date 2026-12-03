@@ -207,10 +207,10 @@ class GatesAdminAPITest(testing_config.CustomTestCase):
             f'/api/v0/gatedefs/{gate_type}',
             json={
                 'approvers': [
-                    '  new1@example.com ',
+                    '  New1@Example.com ',
                     '',
                     'new2@example.com',
-                    'new1@example.com',
+                    'NEW1@example.com',
                 ]
             },
         ):
