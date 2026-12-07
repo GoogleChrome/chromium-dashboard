@@ -1721,5 +1721,84 @@ describe('preflight functions', () => {
         assert.equal(motivationFeedback.value, '');
       });
     });
+
+    it('scrolls the dialog body back to the top when reopened', async () => {
+      const component = await fixture<ChromedashPreflightDialog>(
+        html`<chromedash-preflight-dialog></chromedash-preflight-dialog>`
+      );
+      const dialog = component.shadowRoot!.querySelector('sl-dialog')!;
+      await dialog.updateComplete;
+      const dialogBody =
+        dialog.shadowRoot!.querySelector<HTMLElement>('[part="body"]')!;
+      // Constrain body height so the checklist content overflows and is scrollable.
+      dialogBody.style.maxHeight = '80px';
+
+      const waitForDialogEvent = (eventName: string) =>
+        new Promise<void>(resolve =>
+          dialog.addEventListener(eventName, () => resolve(), {once: true})
+        );
+
+      const firstShow = waitForDialogEvent('sl-after-show');
+      component.openWithContext(
+        baseUser,
+        feature,
+        {} as ProgressItem,
+        process,
+        action,
+        feStage,
+        feStage,
+        [],
+        () => {},
+        true
+      );
+      await component.updateComplete;
+      await firstShow;
+
+      dialogBody.scrollTop = 100;
+      assert.isAbove(dialogBody.scrollTop, 0);
+
+      // Close the dialog completely, then reopen it.
+      const hideDone = waitForDialogEvent('sl-after-hide');
+      component.handleCancel();
+      await hideDone;
+
+      const secondShow = waitForDialogEvent('sl-after-show');
+      component.openWithContext(
+        baseUser,
+        feature,
+        {} as ProgressItem,
+        process,
+        action,
+        feStage,
+        feStage,
+        [],
+        () => {},
+        true
+      );
+      await component.updateComplete;
+      await secondShow;
+
+      assert.equal(dialogBody.scrollTop, 0);
+
+      // Also verify reopening while already open resets scroll position.
+      dialogBody.scrollTop = 100;
+      assert.isAbove(dialogBody.scrollTop, 0);
+
+      component.openWithContext(
+        baseUser,
+        feature,
+        {} as ProgressItem,
+        process,
+        action,
+        feStage,
+        feStage,
+        [],
+        () => {},
+        true
+      );
+      await component.updateComplete;
+
+      assert.equal(dialogBody.scrollTop, 0);
+    });
   });
 });

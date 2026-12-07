@@ -353,7 +353,17 @@ export class ChromedashPreflightDialog extends LitElement {
         detailsEl.open = Boolean(vote?.feedback);
       });
     this.requestUpdate();
+    this.scrollToTop();
     this.renderRoot.querySelector('sl-dialog')?.show();
+  }
+
+  scrollToTop() {
+    const dialogBody = this.renderRoot
+      .querySelector('sl-dialog')
+      ?.shadowRoot?.querySelector<HTMLElement>('[part="body"]');
+    if (dialogBody) {
+      dialogBody.scrollTop = 0;
+    }
   }
 
   _fireEvent(eventName, detail) {
@@ -742,6 +752,7 @@ export class ChromedashPreflightDialog extends LitElement {
         class="missing-prereqs"
         label="Checklist: ${this._action?.name}"
         style="--width:fit-content"
+        @sl-initial-focus=${this.scrollToTop}
       >
         ${this.renderDialogContent()}
       </sl-dialog>
