@@ -29,8 +29,10 @@ import type {
   FeatureLinksResponse,
   FeatureLinksSample,
   FeatureLinksSummaryResponse,
+  GateDefAdmin,
   GetCommentsResponse,
   GetDismissedCues400Response,
+  GetGateDefsResponse,
   GetGateResponse,
   GetIntentResponse,
   GetOriginTrialsResponse,
@@ -61,6 +63,7 @@ import type {
   SummarySuggestionPatchRequest,
   SummarySuggestionResponse,
   SummarySuggestionTriggerRequest,
+  UpdateGateDefRequest,
   WebFeatureInfosResponse,
 } from '../models/index';
 import {
@@ -92,10 +95,14 @@ import {
     FeatureLinksSampleToJSON,
     FeatureLinksSummaryResponseFromJSON,
     FeatureLinksSummaryResponseToJSON,
+    GateDefAdminFromJSON,
+    GateDefAdminToJSON,
     GetCommentsResponseFromJSON,
     GetCommentsResponseToJSON,
     GetDismissedCues400ResponseFromJSON,
     GetDismissedCues400ResponseToJSON,
+    GetGateDefsResponseFromJSON,
+    GetGateDefsResponseToJSON,
     GetGateResponseFromJSON,
     GetGateResponseToJSON,
     GetIntentResponseFromJSON,
@@ -156,6 +163,8 @@ import {
     SummarySuggestionResponseToJSON,
     SummarySuggestionTriggerRequestFromJSON,
     SummarySuggestionTriggerRequestToJSON,
+    UpdateGateDefRequestFromJSON,
+    UpdateGateDefRequestToJSON,
     WebFeatureInfosResponseFromJSON,
     WebFeatureInfosResponseToJSON,
 } from '../models/index';
@@ -230,6 +239,10 @@ export interface GetGateCommentsRequest {
 
 export interface GetGatesForFeatureRequest {
     featureId: number;
+}
+
+export interface GetGatesForFeaturesRequest {
+    featureIds: Array<number>;
 }
 
 export interface GetIntentBodyRequest {
@@ -334,6 +347,11 @@ export interface TriggerSummaryGenerationRequest {
 export interface UpdateFeatureCommentRequest {
     featureId: number;
     patchCommentRequest: PatchCommentRequest;
+}
+
+export interface UpdateGateDefOperationRequest {
+    id: number;
+    updateGateDefRequest: UpdateGateDefRequest;
 }
 
 export interface UpdateMilestoneCurationRequest {
@@ -605,6 +623,20 @@ export interface DefaultApiInterface {
 
     /**
      * 
+     * @summary Get all gate definitions and their approvers (admin only)
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof DefaultApiInterface
+     */
+    getGateDefsRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<GetGateDefsResponse>>;
+
+    /**
+     * Get all gate definitions and their approvers (admin only)
+     */
+    getGateDefs(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<GetGateDefsResponse>;
+
+    /**
+     * 
      * @summary Get all gates for a feature
      * @param {number} featureId The ID of the feature to retrieve votes for.
      * @param {*} [options] Override http request option.
@@ -617,6 +649,22 @@ export interface DefaultApiInterface {
      * Get all gates for a feature
      */
     getGatesForFeature(requestParameters: GetGatesForFeatureRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<GetGateResponse>;
+
+    /**
+     * Returns the gates of each requested feature that the user can view. Features that do not exist or that the user cannot view are skipped. possible_assignee_emails is not computed and is null.
+     * @summary Get the gates of several features
+     * @param {Array<number>} featureIds Comma-separated feature IDs (positive 64-bit integers). At most 100 are allowed. An empty value returns no gates.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof DefaultApiInterface
+     */
+    getGatesForFeaturesRaw(requestParameters: GetGatesForFeaturesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<GetGateResponse>>;
+
+    /**
+     * Returns the gates of each requested feature that the user can view. Features that do not exist or that the user cannot view are skipped. possible_assignee_emails is not computed and is null.
+     * Get the gates of several features
+     */
+    getGatesForFeatures(requestParameters: GetGatesForFeaturesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<GetGateResponse>;
 
     /**
      * 
@@ -1134,6 +1182,22 @@ export interface DefaultApiInterface {
      * Update a comment on a feature
      */
     updateFeatureComment(requestParameters: UpdateFeatureCommentRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SuccessMessage>;
+
+    /**
+     * 
+     * @summary Update the approvers for a gate definition (admin only)
+     * @param {number} id The gate type ID.
+     * @param {UpdateGateDefRequest} updateGateDefRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof DefaultApiInterface
+     */
+    updateGateDefRaw(requestParameters: UpdateGateDefOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<GateDefAdmin>>;
+
+    /**
+     * Update the approvers for a gate definition (admin only)
+     */
+    updateGateDef(requestParameters: UpdateGateDefOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<GateDefAdmin>;
 
     /**
      * 
@@ -1762,6 +1826,32 @@ export class DefaultApi extends runtime.BaseAPI implements DefaultApiInterface {
     }
 
     /**
+     * Get all gate definitions and their approvers (admin only)
+     */
+    async getGateDefsRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<GetGateDefsResponse>> {
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        const response = await this.request({
+            path: `/gatedefs`,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => GetGateDefsResponseFromJSON(jsonValue));
+    }
+
+    /**
+     * Get all gate definitions and their approvers (admin only)
+     */
+    async getGateDefs(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<GetGateDefsResponse> {
+        const response = await this.getGateDefsRaw(initOverrides);
+        return await response.value();
+    }
+
+    /**
      * Get all gates for a feature
      */
     async getGatesForFeatureRaw(requestParameters: GetGatesForFeatureRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<GetGateResponse>> {
@@ -1791,6 +1881,45 @@ export class DefaultApi extends runtime.BaseAPI implements DefaultApiInterface {
      */
     async getGatesForFeature(requestParameters: GetGatesForFeatureRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<GetGateResponse> {
         const response = await this.getGatesForFeatureRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Returns the gates of each requested feature that the user can view. Features that do not exist or that the user cannot view are skipped. possible_assignee_emails is not computed and is null.
+     * Get the gates of several features
+     */
+    async getGatesForFeaturesRaw(requestParameters: GetGatesForFeaturesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<GetGateResponse>> {
+        if (requestParameters['featureIds'] == null) {
+            throw new runtime.RequiredError(
+                'featureIds',
+                'Required parameter "featureIds" was null or undefined when calling getGatesForFeatures().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['featureIds'] != null) {
+            queryParameters['feature_ids'] = requestParameters['featureIds']!.join(runtime.COLLECTION_FORMATS["csv"]);
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        const response = await this.request({
+            path: `/gates`,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => GetGateResponseFromJSON(jsonValue));
+    }
+
+    /**
+     * Returns the gates of each requested feature that the user can view. Features that do not exist or that the user cannot view are skipped. possible_assignee_emails is not computed and is null.
+     * Get the gates of several features
+     */
+    async getGatesForFeatures(requestParameters: GetGatesForFeaturesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<GetGateResponse> {
+        const response = await this.getGatesForFeaturesRaw(requestParameters, initOverrides);
         return await response.value();
     }
 
@@ -2959,6 +3088,53 @@ export class DefaultApi extends runtime.BaseAPI implements DefaultApiInterface {
      */
     async updateFeatureComment(requestParameters: UpdateFeatureCommentRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SuccessMessage> {
         const response = await this.updateFeatureCommentRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Update the approvers for a gate definition (admin only)
+     */
+    async updateGateDefRaw(requestParameters: UpdateGateDefOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<GateDefAdmin>> {
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling updateGateDef().'
+            );
+        }
+
+        if (requestParameters['updateGateDefRequest'] == null) {
+            throw new runtime.RequiredError(
+                'updateGateDefRequest',
+                'Required parameter "updateGateDefRequest" was null or undefined when calling updateGateDef().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+        if (this.configuration && this.configuration.apiKey) {
+            headerParameters["X-Xsrf-Token"] = await this.configuration.apiKey("X-Xsrf-Token"); // XsrfToken authentication
+        }
+
+        const response = await this.request({
+            path: `/gatedefs/{id}`.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id']))),
+            method: 'PATCH',
+            headers: headerParameters,
+            query: queryParameters,
+            body: UpdateGateDefRequestToJSON(requestParameters['updateGateDefRequest']),
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => GateDefAdminFromJSON(jsonValue));
+    }
+
+    /**
+     * Update the approvers for a gate definition (admin only)
+     */
+    async updateGateDef(requestParameters: UpdateGateDefOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<GateDefAdmin> {
+        const response = await this.updateGateDefRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

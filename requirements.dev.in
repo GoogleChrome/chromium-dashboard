@@ -2,13 +2,13 @@
 # Compile into locked requirements.dev.txt via:
 #   pip-compile requirements.dev.in -o requirements.dev.txt
 
-coverage==7.17.1
-gunicorn==26.2.0
+coverage==7.17.3
+gunicorn==27.0.1
 mypy==2.4.1
-pip-tools>=7.6.2
+pip-tools>=7.7.0
 pytest==9.2.0
 pytest-xdist==3.8.0
-ruff==0.17.3
+ruff==0.17.5
 types-protobuf
 types-pytz
 types-redis

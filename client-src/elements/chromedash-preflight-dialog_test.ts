@@ -1454,6 +1454,7 @@ describe('preflight functions', () => {
           assert.equal(getSaveButton().textContent?.trim(), 'Saving...');
           assert.isTrue(getSaveButton().hasAttribute('disabled'));
           assert.isTrue(explainerSelect.disabled);
+          assert.isTrue(specLinkFeedback.disabled);
 
           // Only the two touched items are posted.
           assert.isTrue(postStub.calledTwice);
@@ -1486,6 +1487,318 @@ describe('preflight functions', () => {
           fakeApp.remove();
         }
       });
+
+      it('resets feedback sl-input from progress or clears it when opening another feature', async () => {
+        sinon
+          .stub(window.csClient, 'postFeatureProgressVote')
+          .resolves({message: 'Done'});
+
+        const component = await fixture<ChromedashPreflightDialog>(
+          html`<chromedash-preflight-dialog></chromedash-preflight-dialog>`
+        );
+        const feature2 = {
+          ...feature,
+          id: 654321,
+        } as unknown as Feature;
+
+        // 1. Open feature_1 with no feedback, enter feedback, and save.
+        component.openWithContext(
+          voterUser,
+          feature,
+          {} as ProgressItem,
+          process,
+          action,
+          feStage,
+          feStage,
+          [],
+          () => {},
+          true
+        );
+        await component.updateComplete;
+
+        const explainerFeedback = component.shadowRoot!.querySelector<SlInput>(
+          '.feedback-widget[data-pi="Explainer"]'
+        )!;
+        const innerInput =
+          explainerFeedback.shadowRoot!.querySelector<HTMLInputElement>(
+            'input'
+          )!;
+        assert.equal(explainerFeedback.value, '');
+
+        explainerFeedback.value = 'Feedback for feature 1';
+        explainerFeedback.dispatchEvent(new CustomEvent('sl-input'));
+        explainerFeedback.dispatchEvent(new CustomEvent('sl-change'));
+        await component.updateComplete;
+        await explainerFeedback.updateComplete;
+        assert.equal(innerInput.value, 'Feedback for feature 1');
+
+        const saveButton =
+          component.shadowRoot!.querySelectorAll('sl-button')[2];
+        saveButton.click();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        await component.updateComplete;
+
+        // 2. Open feature_2 with no feedback entry: sl-input should be cleared.
+        component.openWithContext(
+          voterUser,
+          feature2,
+          {} as ProgressItem,
+          process,
+          action,
+          feStage,
+          feStage,
+          [],
+          () => {},
+          true
+        );
+        await component.updateComplete;
+        await explainerFeedback.updateComplete;
+
+        assert.equal(explainerFeedback.value, '');
+        assert.equal(innerInput.value, '');
+
+        // 3. Open feature_2 with feedback present in progress: sl-input should show it.
+        const progressWithFeedback = {
+          Explainer: {
+            state: PROGRESS_VOTE_STATE.NEEDS_WORK,
+            feedback: 'Feedback from progress response',
+            set_on: '2026-09-23T00:00:00',
+            set_by: 'reviewer@example.com',
+          },
+        };
+        component.openWithContext(
+          voterUser,
+          feature2,
+          progressWithFeedback,
+          process,
+          action,
+          feStage,
+          feStage,
+          [],
+          () => {},
+          true
+        );
+        await component.updateComplete;
+        await explainerFeedback.updateComplete;
+
+        assert.equal(
+          explainerFeedback.value,
+          'Feedback from progress response'
+        );
+        assert.equal(innerInput.value, 'Feedback from progress response');
+
+        // 4. Edit that feedback, then open a feature whose progress has null feedback:
+        // sl-input should be cleared.
+        explainerFeedback.value = 'Unsaved edited feedback';
+        explainerFeedback.dispatchEvent(new CustomEvent('sl-input'));
+        await component.updateComplete;
+
+        component.openWithContext(
+          voterUser,
+          feature,
+          {
+            Explainer: {
+              state: PROGRESS_VOTE_STATE.VERIFIED,
+              feedback: null,
+              set_on: '2026-09-23T00:00:00',
+              set_by: 'reviewer@example.com',
+            },
+          },
+          process,
+          action,
+          feStage,
+          feStage,
+          [],
+          () => {},
+          true
+        );
+        await component.updateComplete;
+        await explainerFeedback.updateComplete;
+
+        assert.equal(explainerFeedback.value, '');
+        assert.equal(innerInput.value, '');
+
+        // 5. Open feature_2 with existing feedback, edit it, cancel, and reopen with
+        // the same initial feedback string: sl-input should revert to progress value.
+        component.openWithContext(
+          voterUser,
+          feature2,
+          progressWithFeedback,
+          process,
+          action,
+          feStage,
+          feStage,
+          [],
+          () => {},
+          true
+        );
+        await component.updateComplete;
+        await explainerFeedback.updateComplete;
+
+        explainerFeedback.value = 'Modified then cancelled';
+        explainerFeedback.dispatchEvent(new CustomEvent('sl-change'));
+        await component.updateComplete;
+        component.handleCancel();
+
+        component.openWithContext(
+          voterUser,
+          feature2,
+          progressWithFeedback,
+          process,
+          action,
+          feStage,
+          feStage,
+          [],
+          () => {},
+          true
+        );
+        await component.updateComplete;
+        await explainerFeedback.updateComplete;
+
+        assert.equal(
+          explainerFeedback.value,
+          'Feedback from progress response'
+        );
+        assert.equal(innerInput.value, 'Feedback from progress response');
+      });
+
+      it('preserves in-progress feedback edits (including clearing) across re-renders', async () => {
+        const component = await fixture<ChromedashPreflightDialog>(
+          html`<chromedash-preflight-dialog></chromedash-preflight-dialog>`
+        );
+        const progress = {
+          Motivation: {
+            state: PROGRESS_VOTE_STATE.NEEDS_WORK,
+            feedback: 'Existing motivation feedback',
+            set_on: '2026-09-23T00:00:00',
+            set_by: 'reviewer@example.com',
+          },
+        };
+
+        component.openWithContext(
+          voterUser,
+          feature,
+          progress,
+          process,
+          action,
+          feStage,
+          feStage,
+          [],
+          () => {},
+          true
+        );
+        await component.updateComplete;
+
+        const explainerFeedback = component.shadowRoot!.querySelector<SlInput>(
+          '.feedback-widget[data-pi="Explainer"]'
+        )!;
+        const motivationFeedback = component.shadowRoot!.querySelector<SlInput>(
+          '.feedback-widget[data-pi="Motivation"]'
+        )!;
+        const specLinkSelect = component.shadowRoot!.querySelector<SlSelect>(
+          '.state-widget[data-pi="Spec link"]'
+        )!;
+
+        // Type feedback on Explainer (firing sl-input) and clear feedback on Motivation.
+        explainerFeedback.value = 'In-progress feedback';
+        explainerFeedback.dispatchEvent(new CustomEvent('sl-input'));
+        motivationFeedback.value = '';
+        motivationFeedback.dispatchEvent(new CustomEvent('sl-input'));
+        await component.updateComplete;
+
+        const saveButton =
+          component.shadowRoot!.querySelectorAll('sl-button')[2];
+        assert.isFalse(saveButton.hasAttribute('disabled'));
+
+        // Trigger a re-render via another status menu change.
+        specLinkSelect.value = String(PROGRESS_VOTE_STATE.VERIFIED);
+        specLinkSelect.dispatchEvent(new CustomEvent('sl-change'));
+        await component.updateComplete;
+        await explainerFeedback.updateComplete;
+        await motivationFeedback.updateComplete;
+
+        assert.equal(explainerFeedback.value, 'In-progress feedback');
+        assert.equal(motivationFeedback.value, '');
+      });
+    });
+
+    it('scrolls the dialog body back to the top when reopened', async () => {
+      const component = await fixture<ChromedashPreflightDialog>(
+        html`<chromedash-preflight-dialog></chromedash-preflight-dialog>`
+      );
+      const dialog = component.shadowRoot!.querySelector('sl-dialog')!;
+      await dialog.updateComplete;
+      const dialogBody =
+        dialog.shadowRoot!.querySelector<HTMLElement>('[part="body"]')!;
+      // Constrain body height so the checklist content overflows and is scrollable.
+      dialogBody.style.maxHeight = '80px';
+
+      const waitForDialogEvent = (eventName: string) =>
+        new Promise<void>(resolve =>
+          dialog.addEventListener(eventName, () => resolve(), {once: true})
+        );
+
+      const firstShow = waitForDialogEvent('sl-after-show');
+      component.openWithContext(
+        baseUser,
+        feature,
+        {} as ProgressItem,
+        process,
+        action,
+        feStage,
+        feStage,
+        [],
+        () => {},
+        true
+      );
+      await component.updateComplete;
+      await firstShow;
+
+      dialogBody.scrollTop = 100;
+      assert.isAbove(dialogBody.scrollTop, 0);
+
+      // Close the dialog completely, then reopen it.
+      const hideDone = waitForDialogEvent('sl-after-hide');
+      component.handleCancel();
+      await hideDone;
+
+      const secondShow = waitForDialogEvent('sl-after-show');
+      component.openWithContext(
+        baseUser,
+        feature,
+        {} as ProgressItem,
+        process,
+        action,
+        feStage,
+        feStage,
+        [],
+        () => {},
+        true
+      );
+      await component.updateComplete;
+      await secondShow;
+
+      assert.equal(dialogBody.scrollTop, 0);
+
+      // Also verify reopening while already open resets scroll position.
+      dialogBody.scrollTop = 100;
+      assert.isAbove(dialogBody.scrollTop, 0);
+
+      component.openWithContext(
+        baseUser,
+        feature,
+        {} as ProgressItem,
+        process,
+        action,
+        feStage,
+        feStage,
+        [],
+        () => {},
+        true
+      );
+      await component.updateComplete;
+
+      assert.equal(dialogBody.scrollTop, 0);
     });
   });
 });
