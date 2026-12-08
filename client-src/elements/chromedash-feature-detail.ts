@@ -632,7 +632,6 @@ export class ChromedashFeatureDetail extends LitElement {
           this.progress,
           this.process,
           action,
-          stage,
           feStage,
           gatesForStage
         ).then(shouldProceed => {

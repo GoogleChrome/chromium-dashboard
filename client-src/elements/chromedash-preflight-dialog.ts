@@ -56,7 +56,6 @@ export async function openPreflightDialog(
   progress: ProgressDict,
   process: Process,
   action: Action,
-  stage: StageDict,
   feStage: StageDict,
   featureGates: GateDict[],
   showProceed: boolean = true
@@ -73,7 +72,6 @@ export async function openPreflightDialog(
       progress,
       process,
       action,
-      stage,
       feStage,
       featureGates,
       resolve,
@@ -139,8 +137,6 @@ export class ChromedashPreflightDialog extends LitElement {
   private _process!: Process;
   @state()
   private _action!: Action;
-  @state()
-  private _stage!: StageDict;
   @state()
   private _feStage!: StageDict;
   @state()
@@ -327,7 +323,6 @@ export class ChromedashPreflightDialog extends LitElement {
     progress: ProgressDict,
     process: Process,
     action: Action,
-    stage: StageDict,
     feStage: StageDict,
     featureGates: GateDict[],
     resolve: (value?: boolean) => void,
@@ -338,7 +333,6 @@ export class ChromedashPreflightDialog extends LitElement {
     this._progress = progress;
     this._process = process;
     this._action = action;
-    this._stage = stage;
     this._feStage = feStage;
     this._featureGates = featureGates;
     this._resolve = resolve;
@@ -639,9 +633,9 @@ export class ChromedashPreflightDialog extends LitElement {
     if (prereqItems.length === 0) {
       return nothing;
     }
-    const feStage = findFirstFeatureStage(
+    const feStage: StageDict | null = findFirstFeatureStage(
       stage.stage_type,
-      this._stage,
+      this._feStage,
       this._feature
     );
 
