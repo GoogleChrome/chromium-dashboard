@@ -15,6 +15,7 @@
  */
 
 import {LitElement, css, html, nothing} from 'lit';
+import {live} from 'lit/directives/live.js';
 import {SlInput, SlSelect} from '@shoelace-style/shoelace';
 import './chromedash-callout.js';
 import {
@@ -40,7 +41,7 @@ import {
 
 export interface ProgressVoteValue {
   state: number;
-  feedback?: string;
+  feedback?: string | null;
   set_on: string;
   set_by: string;
 }
@@ -351,7 +352,18 @@ export class ChromedashPreflightDialog extends LitElement {
         const vote = progress?.[itemName] as ProgressVoteValue | undefined;
         detailsEl.open = Boolean(vote?.feedback);
       });
+    this.requestUpdate();
+    this.scrollToTop();
     this.renderRoot.querySelector('sl-dialog')?.show();
+  }
+
+  scrollToTop() {
+    const dialogBody = this.renderRoot
+      .querySelector('sl-dialog')
+      ?.shadowRoot?.querySelector<HTMLElement>('[part="body"]');
+    if (dialogBody) {
+      dialogBody.scrollTop = 0;
+    }
   }
 
   _fireEvent(eventName, detail) {
@@ -578,12 +590,21 @@ export class ChromedashPreflightDialog extends LitElement {
       `;
     }
 
+    const feedbackEl = this.renderRoot.querySelector<SlInput>(
+      `.feedback-widget[data-pi="${item.name}"]`
+    );
+    const feedback =
+      this._touched.has(item.name) && feedbackEl
+        ? feedbackEl.value
+        : vote?.feedback || '';
     const feedbackWidget = html` <sl-input
       class="feedback-widget"
       size="small"
       data-pi=${item.name}
+      ?disabled=${this._saving}
+      @sl-input="${this.handleFeedbackChange}"
       @sl-change="${this.handleFeedbackChange}"
-      value=${vote?.feedback || ''}
+      .value=${live(feedback)}
     ></sl-input>`;
 
     const feedbackRow =
@@ -731,6 +752,7 @@ export class ChromedashPreflightDialog extends LitElement {
         class="missing-prereqs"
         label="Checklist: ${this._action?.name}"
         style="--width:fit-content"
+        @sl-initial-focus=${this.scrollToTop}
       >
         ${this.renderDialogContent()}
       </sl-dialog>
