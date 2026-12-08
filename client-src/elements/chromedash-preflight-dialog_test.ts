@@ -37,7 +37,12 @@ import {
   openPreflightDialog,
   somePendingPrereqs,
 } from './chromedash-preflight-dialog.js';
-import {Action, Process, ProgressItem} from './chromedash-gate-column.js';
+import {
+  Action,
+  Process,
+  ProcessStage,
+  ProgressItem,
+} from './chromedash-gate-column.js';
 
 describe('preflight functions', () => {
   describe('somePendingPrereqs', () => {
@@ -298,7 +303,6 @@ describe('preflight functions', () => {
         process,
         action,
         feStage,
-        feStage,
         [privacyGate],
         () => {},
         true
@@ -382,8 +386,12 @@ describe('preflight functions', () => {
         stage2StatusRows[0].querySelectorAll('td')[2].textContent?.trim(),
         'Spec link'
       );
-      assert.isNotNull(
-        stage2StatusRows[0].querySelectorAll('td')[3].querySelector('a')
+      assert.equal(
+        stage2StatusRows[0]
+          .querySelectorAll('td')[3]
+          .querySelector('a')
+          ?.getAttribute('href'),
+        '/guide/stage/123456/20#id_spec_link'
       );
       assert.isNull(
         stage2StatusRows[1].querySelectorAll('td')[3].querySelector('a')
@@ -448,7 +456,6 @@ describe('preflight functions', () => {
         progress,
         processWithCriteria,
         action,
-        feStage,
         feStage,
         [],
         () => {},
@@ -582,7 +589,6 @@ describe('preflight functions', () => {
         processWithCriteria,
         action,
         feStage,
-        feStage,
         [],
         () => {},
         true
@@ -606,7 +612,6 @@ describe('preflight functions', () => {
         progress,
         process,
         action,
-        feStage,
         feStage,
         [],
         () => {},
@@ -634,7 +639,6 @@ describe('preflight functions', () => {
         progress,
         process,
         action,
-        feStage,
         feStage,
         [],
         resolveStub,
@@ -666,7 +670,6 @@ describe('preflight functions', () => {
         process,
         action,
         feStage,
-        feStage,
         [],
         resolveStub,
         true
@@ -695,7 +698,6 @@ describe('preflight functions', () => {
         process,
         action,
         feStage,
-        feStage,
         [],
         () => {},
         false
@@ -716,7 +718,6 @@ describe('preflight functions', () => {
         progress,
         process,
         action,
-        feStage,
         feStage,
         []
       );
@@ -748,7 +749,6 @@ describe('preflight functions', () => {
           process,
           action,
           feStage,
-          feStage,
           [],
           () => {},
           true
@@ -766,7 +766,6 @@ describe('preflight functions', () => {
           progress,
           process,
           action,
-          feStage,
           feStage,
           [],
           () => {},
@@ -786,7 +785,6 @@ describe('preflight functions', () => {
           process,
           action,
           feStage,
-          feStage,
           [],
           () => {},
           true
@@ -804,7 +802,6 @@ describe('preflight functions', () => {
           progress,
           process,
           action,
-          feStage,
           feStage,
           [],
           () => {},
@@ -830,7 +827,6 @@ describe('preflight functions', () => {
           process,
           action,
           feStage,
-          feStage,
           [],
           () => {},
           true
@@ -854,7 +850,6 @@ describe('preflight functions', () => {
           process,
           action,
           feStage,
-          feStage,
           [],
           () => {},
           true
@@ -877,7 +872,6 @@ describe('preflight functions', () => {
           progress,
           process,
           action,
-          feStage,
           feStage,
           [],
           () => {},
@@ -930,7 +924,6 @@ describe('preflight functions', () => {
           progress,
           process,
           action,
-          feStage,
           feStage,
           [],
           () => {},
@@ -1007,7 +1000,6 @@ describe('preflight functions', () => {
           progress,
           process,
           action,
-          feStage,
           feStage,
           [],
           () => {},
@@ -1106,7 +1098,6 @@ describe('preflight functions', () => {
           process,
           action,
           feStage,
-          feStage,
           [],
           () => {},
           true
@@ -1136,7 +1127,6 @@ describe('preflight functions', () => {
           progress,
           process,
           action,
-          feStage,
           feStage,
           [],
           () => {},
@@ -1170,7 +1160,6 @@ describe('preflight functions', () => {
           progress,
           process,
           action,
-          feStage,
           feStage,
           [],
           () => {},
@@ -1276,7 +1265,6 @@ describe('preflight functions', () => {
           process,
           action,
           feStage,
-          feStage,
           [],
           () => {},
           true
@@ -1347,7 +1335,6 @@ describe('preflight functions', () => {
           process,
           action,
           feStage,
-          feStage,
           [],
           () => {},
           true
@@ -1416,7 +1403,6 @@ describe('preflight functions', () => {
             progress,
             process,
             action,
-            feStage,
             feStage,
             [],
             resolveDialogStub,
@@ -1509,7 +1495,6 @@ describe('preflight functions', () => {
           process,
           action,
           feStage,
-          feStage,
           [],
           () => {},
           true
@@ -1546,7 +1531,6 @@ describe('preflight functions', () => {
           process,
           action,
           feStage,
-          feStage,
           [],
           () => {},
           true
@@ -1572,7 +1556,6 @@ describe('preflight functions', () => {
           progressWithFeedback,
           process,
           action,
-          feStage,
           feStage,
           [],
           () => {},
@@ -1607,7 +1590,6 @@ describe('preflight functions', () => {
           process,
           action,
           feStage,
-          feStage,
           [],
           () => {},
           true
@@ -1627,7 +1609,6 @@ describe('preflight functions', () => {
           process,
           action,
           feStage,
-          feStage,
           [],
           () => {},
           true
@@ -1646,7 +1627,6 @@ describe('preflight functions', () => {
           progressWithFeedback,
           process,
           action,
-          feStage,
           feStage,
           [],
           () => {},
@@ -1681,7 +1661,6 @@ describe('preflight functions', () => {
           progress,
           process,
           action,
-          feStage,
           feStage,
           [],
           () => {},
@@ -1746,7 +1725,6 @@ describe('preflight functions', () => {
         process,
         action,
         feStage,
-        feStage,
         [],
         () => {},
         true
@@ -1770,7 +1748,6 @@ describe('preflight functions', () => {
         process,
         action,
         feStage,
-        feStage,
         [],
         () => {},
         true
@@ -1791,7 +1768,6 @@ describe('preflight functions', () => {
         process,
         action,
         feStage,
-        feStage,
         [],
         () => {},
         true
@@ -1799,6 +1775,110 @@ describe('preflight functions', () => {
       await component.updateComplete;
 
       assert.equal(dialogBody.scrollTop, 0);
+    });
+
+    it('displays stage-specific milestones and edit links from the active feStage', async () => {
+      const component = await fixture<ChromedashPreflightDialog>(
+        html`<chromedash-preflight-dialog></chromedash-preflight-dialog>`
+      );
+      const shippingFeStage = {
+        id: 30,
+        stage_type: 160,
+        intent_stage: 3,
+        desktop_first: 140,
+        android_first: 141,
+        webview_first: 142,
+      } as unknown as StageDict;
+      const shippingFeature = {
+        id: 123456,
+        stages: [
+          {
+            id: 25,
+            stage_type: 160,
+            intent_stage: 3,
+            desktop_first: 130,
+            android_first: 131,
+            webview_first: 132,
+          },
+          shippingFeStage,
+        ],
+      } as unknown as Feature;
+      const shippingProcessStage = {
+        name: 'Prepare to ship',
+        stage_type: 160,
+        progress_items: [
+          {name: 'Updated desktop milestone', field: 'shipped_milestone'},
+          {
+            name: 'Updated android milestone',
+            field: 'shipped_android_milestone',
+          },
+          {
+            name: 'Updated webview milestone',
+            field: 'shipped_webview_milestone',
+          },
+        ],
+      } as unknown as ProcessStage;
+      const shippingProcess = {
+        name: 'New feature incubation',
+        stages: [shippingProcessStage],
+      } as unknown as Process;
+      const shippingAction = {
+        name: 'Draft Intent to Ship email',
+        url: '/feature/123456/gate/99/intent',
+        prerequisites: [
+          'Updated desktop milestone',
+          'Updated android milestone',
+          'Updated webview milestone',
+        ],
+      } as Action;
+
+      component.openWithContext(
+        baseUser,
+        shippingFeature,
+        {} as ProgressItem,
+        shippingProcess,
+        shippingAction,
+        shippingFeStage,
+        [],
+        () => {},
+        true
+      );
+      await component.updateComplete;
+
+      const tbodies = component
+        .shadowRoot!.querySelector('table.data-table')!
+        .querySelectorAll('tbody');
+      assert.equal(tbodies.length, 3);
+
+      const expected = [
+        {
+          label: 'Chrome for desktop:',
+          value: '140',
+          href: '/guide/stage/123456/30#id_shipped_milestone',
+        },
+        {
+          label: 'Chrome for Android:',
+          value: '141',
+          href: '/guide/stage/123456/30#id_shipped_android_milestone',
+        },
+        {
+          label: 'Android Webview:',
+          value: '142',
+          href: '/guide/stage/123456/30#id_shipped_webview_milestone',
+        },
+      ];
+
+      expected.forEach((exp, idx) => {
+        const valueCells = tbodies[idx]
+          .querySelector('tr.feature-values')!
+          .querySelectorAll('td');
+        assert.equal(valueCells[1].textContent?.trim(), exp.label);
+        assert.equal(valueCells[2].textContent?.trim(), exp.value);
+        assert.equal(
+          valueCells[3].querySelector('a')?.getAttribute('href'),
+          exp.href
+        );
+      });
     });
   });
 });

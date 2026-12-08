@@ -182,7 +182,6 @@ export class ChromedashChecklistSummary extends LitElement {
       this.progress,
       this.process,
       action,
-      processStage,
       this.stage,
       this.featureGates,
       false

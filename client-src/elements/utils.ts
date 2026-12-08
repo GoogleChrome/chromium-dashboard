@@ -290,7 +290,6 @@ export function getFieldValueFromFeature(
   } else {
     value = feature[fieldName];
   }
-
   if (fieldName === 'enterprise_product_category' && value !== undefined) {
     return ENTERPRISE_PRODUCT_CATEGORY_DISPLAYNAME[value];
   }

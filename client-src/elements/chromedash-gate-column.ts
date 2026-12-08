@@ -573,7 +573,6 @@ export class ChromedashGateColumn extends LitElement {
           this.progress,
           this.process,
           action,
-          processStage,
           this.stage,
           this.featureGates
         ).then(shouldProceed =>
