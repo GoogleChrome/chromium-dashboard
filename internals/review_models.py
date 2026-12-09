@@ -25,6 +25,7 @@ from typing import Optional
 
 from google.cloud import ndb  # type: ignore
 
+from framework import cache_invalidation, rediscache
 from internals.core_models import FeatureEntry
 
 
@@ -278,14 +279,94 @@ class Gate(ndb.Model):
             gates_dict[gate.gate_type].append(gate)
         return gates_dict
 
-    # Gates affect cached search results and release notes (e.g., enterprise
-    # approvals), but not the cached data for individual features.
-    def _post_put_hook(self, future) -> None:
-        """Invalidate cached search results that depend on gates."""
-        if future.exception() is None:
-            ndb.get_context().call_on_commit(
-                FeatureEntry.invalidate_search_cache
+    # Cache of each feature's Gate entities, used by the gates read APIs.
+    # Only the raw entities are cached: anything derived from them that can
+    # change independently (permissions, SLO days remaining, approvers,
+    # self-certify eligibility) is still computed on every request. Every
+    # put or delete of a Gate invalidates its feature's entry (see the hooks
+    # below), and the TTL bounds staleness from any write/read race.
+    FEATURE_GATES_CACHE_KEY = 'FeatureGates'
+    FEATURE_GATES_CACHE_TTL = 60 * 60  # 1 hour, like search.SEARCH_CACHE_TTL.
+
+    @classmethod
+    def feature_gates_cache_key(cls, feature_id: int) -> str:
+        """Return the cache key for one feature's list of gates."""
+        return FeatureEntry.feature_cache_key(
+            cls.FEATURE_GATES_CACHE_KEY, feature_id
+        )
+
+    @classmethod
+    def invalidate_feature_gates_cache(cls, feature_id: int | None) -> None:
+        """Invalidate one feature's cached list of gates.
+
+        Inside a request, the deletion is deferred until the request ends.
+        """
+        if feature_id is not None:
+            cache_invalidation.invalidate(
+                keys=[cls.feature_gates_cache_key(feature_id)]
             )
+
+    @classmethod
+    def get_gates_for_feature(cls, feature_id: int) -> list[Gate]:
+        """Return all gates of the given feature, using the cache if possible."""
+        return cls.get_gates_for_features([feature_id])[feature_id]
+
+    @classmethod
+    def get_gates_for_features(
+        cls, feature_ids: list[int]
+    ) -> dict[int, list[Gate]]:
+        """Return a dict of feature ID to that feature's gates.
+
+        Cached lists are read in one round trip, and features that are not
+        cached are queried concurrently and then cached.
+        """
+        if not feature_ids:
+            return {}
+        cache_keys = {
+            fid: cls.feature_gates_cache_key(fid) for fid in feature_ids
+        }
+        cached = rediscache.get_multi(list(cache_keys.values())) or {}
+
+        result: dict[int, list[Gate]] = {}
+        futures = {}
+        for fid, cache_key in cache_keys.items():
+            gates = cached.get(cache_key)
+            if gates is not None:
+                result[fid] = gates
+            else:
+                futures[fid] = Gate.query(Gate.feature_id == fid).fetch_async()
+
+        to_cache = {}
+        for fid, future in futures.items():
+            gates = future.get_result()
+            result[fid] = gates
+            to_cache[cache_keys[fid]] = gates
+        if to_cache:
+            rediscache.set_multi(to_cache, time=cls.FEATURE_GATES_CACHE_TTL)
+        return result
+
+    # Gates affect cached search results and release notes (e.g., enterprise
+    # approvals), and each feature's cached list of gates, but not the cached
+    # data for individual features.
+    def _post_put_hook(self, future) -> None:
+        """Invalidate cached data that depends on gates."""
+        if future.exception() is None:
+            feature_id = self.feature_id
+            context = ndb.get_context()
+            context.call_on_commit(FeatureEntry.invalidate_search_cache)
+            context.call_on_commit(
+                lambda: Gate.invalidate_feature_gates_cache(feature_id)
+            )
+
+    @classmethod
+    def _pre_delete_hook(cls, key) -> None:
+        """Invalidate the cached gates of the feature that owns this gate."""
+        # The feature ID is only available before the gate is deleted.
+        gate = key.get()
+        feature_id = gate.feature_id if gate else None
+        ndb.get_context().call_on_commit(
+            lambda: Gate.invalidate_feature_gates_cache(feature_id)
+        )
 
     @classmethod
     def _post_delete_hook(cls, key, future) -> None:
