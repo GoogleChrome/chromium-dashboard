@@ -1,0 +1,29 @@
+{
+  "displayName": "ChromeStatus: user-facing p95 latency high",
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "95th percentile latency of user-facing requests from browser-like clients (log metric `user_facing_latency`, `automated_client` empty) has been above 2 s for 15 minutes.\n\nCheck the ChromeStatus health dashboard: compare with `user_facing_queued_5s` (queueing for instances) and App Engine instance counts. If requests are queueing, capacity is not keeping up (see `app.yaml` automatic_scaling). If not, look for slow handlers in the request logs.\n\nManaged by `util/monitoring` in the chromium-dashboard repo."
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Browser-like user-facing p95 latency > 2 s for 15 min",
+      "conditionThreshold": {
+        "filter": "resource.type = \"gae_app\" AND metric.type = \"logging.googleapis.com/user/user_facing_latency\" AND metric.label.automated_client = \"\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "300s",
+            "perSeriesAligner": "ALIGN_DELTA",
+            "crossSeriesReducer": "REDUCE_PERCENTILE_95"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 2,
+        "duration": "900s",
+        "trigger": {"count": 1}
+      }
+    }
+  ],
+  "alertStrategy": {"autoClose": "3600s"},
+  "severity": "WARNING"
+}

@@ -1,0 +1,29 @@
+{
+  "displayName": "ChromeStatus: Redis evicting keys",
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "Memorystore Redis evicted more than 100 keys within 15 minutes, so it is out of memory and dropping cached entries early. Expect more cache misses, Datastore reads and slower pages until memory pressure drops.\n\nSee the Redis memory alert's notes for remediation.\n\nManaged by `util/monitoring` in the chromium-dashboard repo."
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Redis evicted keys: more than 100 in 15 min",
+      "conditionThreshold": {
+        "filter": "resource.type = \"redis_instance\" AND metric.type = \"redis.googleapis.com/stats/evicted_keys\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "900s",
+            "perSeriesAligner": "ALIGN_DELTA",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 100,
+        "duration": "0s",
+        "trigger": {"count": 1}
+      }
+    }
+  ],
+  "alertStrategy": {"autoClose": "3600s"},
+  "severity": "WARNING"
+}

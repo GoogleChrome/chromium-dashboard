@@ -1,0 +1,21 @@
+{
+  "name": "user_facing_queued_5s",
+  "description": "Count of user-facing requests that waited 5 seconds or more in the App Engine pending queue (protoPayload.pendingTime) before an instance could serve them. Spikes mean traffic bursts are outrunning warm capacity. Managed by util/monitoring. Label automated_client is empty for apparent browser traffic.",
+  "filter": "resource.type=\"gae_app\"\nresource.labels.module_id=\"default\"\nlog_id(\"appengine.googleapis.com/request_log\")\nNOT protoPayload.resource=~\"^/(tasks|cron|_ah|static)/\"\nNOT protoPayload.resource=\"/favicon.ico\"\nNOT protoPayload.resource=\"/robots.txt\"\nprotoPayload.pendingTime>=\"5s\"",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "INT64",
+    "unit": "1",
+    "displayName": "User-facing requests queued >= 5s",
+    "labels": [
+      {
+        "key": "automated_client",
+        "valueType": "STRING",
+        "description": "Name of the automated client detected in the user agent; empty for requests that look like they come from a regular browser."
+      }
+    ]
+  },
+  "labelExtractors": {
+    "automated_client": "REGEXP_EXTRACT(protoPayload.userAgent, \"(Google-Apps-Script|Googlebot|bingbot|PWG-Privacy-Helper|AppEngine-Google|UptimeChecks|[Bb]ot[/;)]|[Ss]pider|[Cc]rawler|HeadlessChrome|curl|python|node|Go-http-client|okhttp|Java)\")"
+  }
+}

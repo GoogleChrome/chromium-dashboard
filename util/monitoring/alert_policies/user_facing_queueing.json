@@ -1,0 +1,29 @@
+{
+  "displayName": "ChromeStatus: user-facing requests queueing",
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "More than 50 user-facing requests from browser-like clients waited 5 s or more for an App Engine instance within 10 minutes (log metric `user_facing_queued_5s`, `automated_client` empty).\n\nThis usually means a traffic burst outran warm capacity. Check the ChromeStatus health dashboard for the burst source (the same metric grouped by `automated_client`) and for instance counts by state. Mitigations: cheaper handlers (caching), more warm capacity (`app.yaml` automatic_scaling), or throttling the bursty client.\n\nManaged by `util/monitoring` in the chromium-dashboard repo."
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Browser-like requests queued >= 5 s: more than 50 in 10 min",
+      "conditionThreshold": {
+        "filter": "resource.type = \"gae_app\" AND metric.type = \"logging.googleapis.com/user/user_facing_queued_5s\" AND metric.label.automated_client = \"\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "600s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 50,
+        "duration": "0s",
+        "trigger": {"count": 1}
+      }
+    }
+  ],
+  "alertStrategy": {"autoClose": "3600s"},
+  "severity": "WARNING"
+}

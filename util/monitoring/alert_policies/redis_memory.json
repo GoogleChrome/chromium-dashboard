@@ -1,0 +1,29 @@
+{
+  "displayName": "ChromeStatus: Redis memory usage high",
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "Memorystore Redis memory usage has been above 80% of capacity for 15 minutes.\n\nAll ChromeStatus cache keys have TTLs and the instance uses the default volatile-lru policy, so a full cache evicts entries (more cache misses and Datastore load) rather than failing writes. Check which caches grew, or scale the instance up (`gcloud redis instances update ... --size=N`; Basic tier resizes may flush the cache).\n\nManaged by `util/monitoring` in the chromium-dashboard repo."
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Redis memory usage ratio > 0.8 for 15 min",
+      "conditionThreshold": {
+        "filter": "resource.type = \"redis_instance\" AND metric.type = \"redis.googleapis.com/stats/memory/usage_ratio\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "300s",
+            "perSeriesAligner": "ALIGN_MAX",
+            "crossSeriesReducer": "REDUCE_MAX"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 0.8,
+        "duration": "900s",
+        "trigger": {"count": 1}
+      }
+    }
+  ],
+  "alertStrategy": {"autoClose": "3600s"},
+  "severity": "WARNING"
+}

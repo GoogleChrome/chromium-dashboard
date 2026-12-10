@@ -1,0 +1,29 @@
+{
+  "displayName": "ChromeStatus: user-facing 5xx errors",
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "More than 10 user-facing requests returned a 5xx status within 5 minutes (log metric `user_facing_5xx`; background /tasks/ and /cron/ requests are excluded).\n\nCheck Error Reporting and the request logs for the failing paths. A spike right after a deploy suggests rolling traffic back to the previous version.\n\nManaged by `util/monitoring` in the chromium-dashboard repo."
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "User-facing 5xx: more than 10 in 5 min",
+      "conditionThreshold": {
+        "filter": "resource.type = \"gae_app\" AND metric.type = \"logging.googleapis.com/user/user_facing_5xx\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "300s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 10,
+        "duration": "0s",
+        "trigger": {"count": 1}
+      }
+    }
+  ],
+  "alertStrategy": {"autoClose": "3600s"},
+  "severity": "ERROR"
+}

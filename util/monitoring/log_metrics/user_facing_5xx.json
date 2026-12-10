@@ -1,0 +1,21 @@
+{
+  "name": "user_facing_5xx",
+  "description": "Count of user-facing requests to the default service that returned a 5xx status (same filter as user_facing_latency). Managed by util/monitoring. Label automated_client is empty for apparent browser traffic.",
+  "filter": "resource.type=\"gae_app\"\nresource.labels.module_id=\"default\"\nlog_id(\"appengine.googleapis.com/request_log\")\nNOT protoPayload.resource=~\"^/(tasks|cron|_ah|static)/\"\nNOT protoPayload.resource=\"/favicon.ico\"\nNOT protoPayload.resource=\"/robots.txt\"\nprotoPayload.status>=500",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "INT64",
+    "unit": "1",
+    "displayName": "User-facing 5xx responses",
+    "labels": [
+      {
+        "key": "automated_client",
+        "valueType": "STRING",
+        "description": "Name of the automated client detected in the user agent; empty for requests that look like they come from a regular browser."
+      }
+    ]
+  },
+  "labelExtractors": {
+    "automated_client": "REGEXP_EXTRACT(protoPayload.userAgent, \"(Google-Apps-Script|Googlebot|bingbot|PWG-Privacy-Helper|AppEngine-Google|UptimeChecks|[Bb]ot[/;)]|[Ss]pider|[Cc]rawler|HeadlessChrome|curl|python|node|Go-http-client|okhttp|Java)\")"
+  }
+}
