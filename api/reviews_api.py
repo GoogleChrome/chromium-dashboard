@@ -180,7 +180,7 @@ class GatesAPI(basehandlers.APIHandler):
         """Return a list of all gates associated with the given feature."""
         fe: FeatureEntry = self.get_specified_feature(**kwargs)
         feature_id = fe.key.integer_id()
-        gates: list[Gate] = Gate.query(Gate.feature_id == feature_id).fetch()
+        gates: list[Gate] = Gate.get_gates_for_feature(feature_id)
 
         dicts = [
             converters.gate_value_to_json_dict(g, feature=fe) for g in gates
@@ -302,13 +302,12 @@ class GatesBatchAPI(basehandlers.APIHandler):
             for fe in features
             if fe is not None and permissions.can_view_feature(user, fe)
         ]
-        gate_futures = [
-            Gate.query(Gate.feature_id == fe.key.integer_id()).fetch_async()
-            for fe in viewable_features
-        ]
+        gates_by_feature = Gate.get_gates_for_features(
+            [fe.key.integer_id() for fe in viewable_features]
+        )
         dicts = []
-        for fe, gate_future in zip(viewable_features, gate_futures):
-            for gate in gate_future.get_result():
+        for fe in viewable_features:
+            for gate in gates_by_feature[fe.key.integer_id()]:
                 dicts.append(
                     converters.gate_value_to_json_dict(gate, feature=fe)
                 )

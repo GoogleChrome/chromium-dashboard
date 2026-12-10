@@ -22,7 +22,7 @@ import werkzeug.exceptions  # Flask HTTP stuff.
 
 import testing_config  # Must be imported before the module under test.
 from api import reviews_api
-from framework import cache_invalidation
+from framework import cache_invalidation, rediscache
 from internals import core_enums, core_models
 from internals.review_models import Gate, SurveyAnswers, Vote
 
@@ -633,6 +633,78 @@ class GatesAPITest(testing_config.CustomTestCase):
         self.assertEqual(actual, expected)
 
     @mock.patch('internals.approval_defs.get_approvers')
+    def test_do_get__cached_read_matches_and_reflects_writes(
+        self, mock_get_approvers
+    ):
+        """A cached response matches the uncached one and sees later writes."""
+        mock_get_approvers.return_value = ['reviewer1@example.com']
+        with test_app.test_request_context(self.request_path):
+            uncached = self.handler.do_get(feature_id=self.feature_id)
+
+        no_queries = mock.patch.object(
+            Gate, 'query', side_effect=AssertionError('Expected a cache hit')
+        )
+        with test_app.test_request_context(self.request_path), no_queries:
+            cached = self.handler.do_get(feature_id=self.feature_id)
+        self.assertEqual(uncached, cached)
+
+        # A review vote changes the gate, which must not be served stale.
+        self.gate_1.state = Vote.APPROVED
+        self.gate_1.assignee_emails = ['reviewer1@example.com']
+        self.gate_1.put()
+        with test_app.test_request_context(self.request_path):
+            updated = self.handler.do_get(feature_id=self.feature_id)
+        self.assertEqual(Vote.APPROVED, updated['gates'][0]['state'])
+        self.assertEqual(
+            ['reviewer1@example.com'], updated['gates'][0]['assignee_emails']
+        )
+
+    @mock.patch('internals.approval_defs.get_approvers')
+    def test_do_get__approvers_not_cached(self, mock_get_approvers):
+        """possible_assignee_emails is computed per request, not cached."""
+        mock_get_approvers.return_value = ['reviewer1@example.com']
+        with test_app.test_request_context(self.request_path):
+            self.handler.do_get(feature_id=self.feature_id)
+
+        mock_get_approvers.return_value = ['reviewer2@example.com']
+        with test_app.test_request_context(self.request_path):
+            actual = self.handler.do_get(feature_id=self.feature_id)
+        self.assertEqual(
+            ['reviewer2@example.com'],
+            actual['gates'][0]['possible_assignee_emails'],
+        )
+
+    def test_do_get__confidential_feature_checked_on_cached_read(self):
+        """Permission checks still run when the gates are cached."""
+        Gate.get_gates_for_feature(self.feature_id)  # Warm the cache.
+        self.feature_1.confidential = True
+        self.feature_1.put()
+        testing_config.sign_in('visitor@example.com', 111)
+        with test_app.test_request_context(self.request_path):
+            with self.assertRaises(werkzeug.exceptions.Forbidden):
+                self.handler.do_get(feature_id=self.feature_id)
+
+    def test_do_get__deleted_feature_with_cached_gates(self):
+        """Deleting a feature hides its gates even if they are cached."""
+        Gate.get_gates_for_feature(self.feature_id)  # Warm the cache.
+        self.feature_1.deleted = True
+        self.feature_1.put()
+        with test_app.test_request_context(self.request_path):
+            with self.assertRaises(werkzeug.exceptions.Forbidden):
+                self.handler.do_get(feature_id=self.feature_id)
+
+    def test_do_get__missing_feature_is_not_cached(self):
+        """Asking for a feature that does not exist caches nothing."""
+        missing_id = self.feature_id + 1000
+        path = '/api/v0/features/%d/gates' % missing_id
+        with test_app.test_request_context(path):
+            with self.assertRaises(werkzeug.exceptions.NotFound):
+                self.handler.do_get(feature_id=missing_id)
+        self.assertIsNone(
+            rediscache.get(Gate.feature_gates_cache_key(missing_id))
+        )
+
+    @mock.patch('internals.approval_defs.get_approvers')
     def test_do_get__empty_gates(self, mock_get_approvers):
         """Handler cannnot find any gates."""
         mock_get_approvers.return_value = ['reviewer1@example.com']
@@ -765,6 +837,49 @@ class GatesBatchAPITest(testing_config.CustomTestCase):
         for g in gates:
             self.assertIn('possible_assignee_emails', g)
             self.assertIsNone(g['possible_assignee_emails'])
+
+    def test_do_get__uses_cache_and_reflects_writes(self):
+        """Batch reads share the per-feature cache and see later writes."""
+        both = f'{self.feature_1_id},{self.feature_2_id}'
+        uncached = self.get_gates(both)
+
+        no_queries = mock.patch.object(
+            Gate, 'query', side_effect=AssertionError('Expected a cache hit')
+        )
+        with no_queries:
+            cached = self.get_gates(both)
+        self.assertEqual(uncached, cached)
+
+        # A single-feature read also uses the entries cached by the batch.
+        with no_queries:
+            self.assertEqual(
+                [self.gate_2a.key.integer_id()],
+                [g['id'] for g in self.get_gates(str(self.feature_2_id))],
+            )
+
+        self.gate_2a.state = Vote.APPROVED
+        self.gate_2a.put()
+        updated = self.get_gates(both)
+        gate_2a_dict = next(
+            g for g in updated if g['id'] == self.gate_2a.key.integer_id()
+        )
+        self.assertEqual(Vote.APPROVED, gate_2a_dict['state'])
+
+    def test_do_get__deleted_feature_with_cached_gates(self):
+        """Deleted features are skipped even when their gates are cached."""
+        both = f'{self.feature_1_id},{self.feature_2_id}'
+        self.get_gates(both)  # Warm the cache for both features.
+        self.feature_2.deleted = True
+        self.feature_2.put()
+        self.assertEqual(
+            {self.feature_1_id},
+            {g['feature_id'] for g in self.get_gates(both)},
+        )
+
+    def test_do_get__missing_features_are_not_cached(self):
+        """Unknown feature IDs are skipped before the cache is consulted."""
+        self.get_gates(f'{self.feature_1_id},999999')
+        self.assertIsNone(rediscache.get(Gate.feature_gates_cache_key(999999)))
 
     def test_do_get__empty_missing_and_duplicate_ids(self):
         """Empty input, unknown features and repeated IDs are handled."""
