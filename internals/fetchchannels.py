@@ -169,16 +169,11 @@ def fetch_chrome_release_info(version):
                     'result.content is:\n%s',
                     result.content[: settings.MAX_LOG_LINE],
                 )
-                result_json = json.loads(result.content)
-                if 'mstones' in result_json:
-                    data = result_json['mstones'][0]
-                    if 'owners' in data:
-                        del data['owners']
-                    if 'feature_freeze' in data:
-                        del data['feature_freeze']
-                    if 'ldaps' in data:
-                        del data['ldaps']
-                    rediscache.set(key, data, time=SCHEDULE_CACHE_TIME)
+                match json.loads(result.content):
+                    case {'mstones': [dict() as data, *_]}:
+                        for field in ('owners', 'feature_freeze', 'ldaps'):
+                            data.pop(field, None)
+                        rediscache.set(key, data, time=SCHEDULE_CACHE_TIME)
             except ValueError:
                 pass  # Handled by next statement
 

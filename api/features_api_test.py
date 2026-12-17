@@ -1275,6 +1275,15 @@ class FeaturesAPITest(testing_config.CustomTestCase):
             'rollout_milestone', 101, 0, milestone_key='desktop_first'
         )
 
+    @mock.patch('internals.fetchchannels.fetch_chrome_release_info')
+    def test_patch__missing_schedule_preserves_shipping_year(self, mock_fetch):
+        """A milestone edit can succeed without overwriting a known year."""
+        mock_fetch.return_value = {}
+        self.feature_1.shipping_year = 2025
+        self._run_notification_test('shipped_milestone', 140, 0)
+        mock_fetch.assert_called_once_with(140)
+        self.assertEqual(2025, self.feature_1.shipping_year)
+
     def test_patch__reset_notifications_on_shipped_milestone_change(self):
         """Notifications are reset when 'shipped_milestone' is changed."""
         self._run_notification_test(

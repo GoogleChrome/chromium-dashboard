@@ -70,6 +70,18 @@ class ChannelsAPITest(testing_config.CustomTestCase):
         )
 
     @mock.patch('requests.get')
+    def test_fetch_chrome_release_info__empty_schedule(self, mock_requests_get):
+        """An empty milestone list returns the placeholder schedule."""
+        for content in ('{"mstones": []}', '{"mstones": [null]}', 'null'):
+            with self.subTest(content=content):
+                mock_requests_get.return_value = testing_config.Blank(
+                    status_code=200, content=content
+                )
+                info = fetchchannels.fetch_chrome_release_info(140)
+                self.assertEqual(140, info['mstone'])
+                self.assertIsNone(info['stable_date'])
+
+    @mock.patch('requests.get')
     def test_fetch_chrome_release_info__error(self, mock_requests_get):
         """We can get channel data from the chromiumdash app."""
         mock_requests_get.return_value = testing_config.Blank(
