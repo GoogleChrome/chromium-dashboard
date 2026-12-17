@@ -25,7 +25,7 @@ import requests
 
 # Note: this file cannot import core_models because it would be circular.
 import settings
-from framework import rediscache
+from framework import rediscache, utils
 
 OMAHA_URL_TEMPLATE = (
     'https://versionhistory.googleapis.com'
@@ -153,7 +153,17 @@ SCHEDULE_CACHE_TIME = 60 * 60  # 1 hour
 
 
 def fetch_chrome_release_info(version):
-    """Fetches release information for a specific Chrome version from Omaha."""
+    """Fetch release information for a Chrome milestone from Chromium Dash."""
+    if settings.PLAYWRIGHT_MODE:
+        schedule = utils.get_chromium_milestone_info(version)['mstones'][0]
+        return {
+            **schedule,
+            'version': version,
+            'earliest_beta': schedule['stable_date'],
+            'latest_beta': schedule['stable_date'],
+            'final_beta': schedule['stable_date'],
+        }
+
     key = 'chromerelease|%s' % version
 
     data = rediscache.get(key)

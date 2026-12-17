@@ -26,6 +26,25 @@ from internals import fetchchannels
 class ChannelsAPITest(testing_config.CustomTestCase):
     """Tests for the channels API."""
 
+    @mock.patch('settings.PLAYWRIGHT_MODE', True)
+    @mock.patch('requests.get')
+    def test_fetch_chrome_release_info__playwright(self, mock_get):
+        """Playwright gets a repeatable schedule without contacting Chromium Dash."""
+        info = fetchchannels.fetch_chrome_release_info(152)
+        self.assertEqual(info, fetchchannels.fetch_chrome_release_info(152))
+        other = fetchchannels.fetch_chrome_release_info(153)
+        mock_get.assert_not_called()
+        self.assertEqual(152, info['mstone'])
+        self.assertEqual(152, info['version'])
+        self.assertNotEqual(info['stable_date'], other['stable_date'])
+        for field in (
+            'branch_point',
+            'earliest_beta',
+            'latest_beta',
+            'final_beta',
+        ):
+            self.assertTrue(info[field])
+
     @mock.patch('requests.get')
     def test_fetch_chrome_release_info__found(self, mock_requests_get):
         """We can get channel data from the chromiumdash app."""
