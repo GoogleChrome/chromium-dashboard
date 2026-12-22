@@ -15,9 +15,14 @@
 
 """API handlers for retrieving Chrome channel release schedules and milestones."""
 
+import concurrent.futures
+
 import settings
-from framework import basehandlers
+from framework import basehandlers, rediscache
 from internals import fetchchannels
+
+MAX_MILESTONE_RANGE = 250
+MAX_RELEASE_FETCH_WORKERS = 8
 
 TEST_CHANNEL_DATA = {
     'stable': {
@@ -120,11 +125,38 @@ def construct_chrome_channels_details():
 
 def construct_specified_milestones_details(start, end):
     """Construct details for a specific range of milestones."""
-    channels = {}
-    win_versions = list(range(start, end + 1))
+    milestones = list(range(start, end + 1))
+    if not milestones:
+        return {}
 
-    for milestone in win_versions:
-        channels[milestone] = fetchchannels.fetch_chrome_release_info(milestone)
+    key_by_milestone = {
+        m: fetchchannels.chrome_release_cache_key(m) for m in milestones
+    }
+    cached = rediscache.get_multi(list(key_by_milestone.values())) or {}
+    channels = {}
+    missing = []
+    for milestone in milestones:
+        data = cached.get(key_by_milestone[milestone])
+        if data is not None:
+            channels[milestone] = data
+        else:
+            missing.append(milestone)
+
+    if len(missing) == 1:
+        channels[missing[0]] = fetchchannels.fetch_chrome_release_info(
+            missing[0]
+        )
+    elif missing:
+        workers = min(MAX_RELEASE_FETCH_WORKERS, len(missing))
+        with concurrent.futures.ThreadPoolExecutor(
+            max_workers=workers
+        ) as executor:
+            futures = {
+                executor.submit(fetchchannels.fetch_chrome_release_info, m): m
+                for m in missing
+            }
+            for future, milestone in futures.items():
+                channels[milestone] = future.result()
 
     return channels
 
@@ -148,6 +180,13 @@ class ChannelsAPI(basehandlers.APIHandler):
 
         if start > end:
             self.abort(400, 'start is greater than end')
+
+        if end - start + 1 > MAX_MILESTONE_RANGE:
+            self.abort(
+                400,
+                f'requested milestone range exceeds maximum of '
+                f'{MAX_MILESTONE_RANGE}',
+            )
 
         if settings.UNIT_TEST_MODE or settings.PLAYWRIGHT_MODE:
             return {

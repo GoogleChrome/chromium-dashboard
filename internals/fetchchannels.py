@@ -15,6 +15,7 @@
 
 """Fetches and caches Chrome release channel versions and milestone schedules from external APIs."""
 
+import datetime
 import json
 import logging
 from enum import StrEnum
@@ -150,11 +151,36 @@ def get_current_beta_milestone() -> int:
 
 
 SCHEDULE_CACHE_TIME = 60 * 60  # 1 hour
+PAST_SCHEDULE_CACHE_TIME = 24 * 60 * 60  # 24 hours
+PAST_MILESTONE_GRACE_DAYS = 60
+
+
+def chrome_release_cache_key(version: int) -> str:
+    """Return the Redis cache key for a Chrome milestone's release schedule."""
+    return f'chromerelease|{version}'
+
+
+def _schedule_cache_ttl(data: dict) -> int:
+    """Cache long-shipped milestone schedules for 24 h; others for 1 h."""
+    stable_date = data.get('stable_date')
+    if isinstance(stable_date, str):
+        try:
+            shipped = datetime.datetime.fromisoformat(stable_date)
+            if shipped.tzinfo is None:
+                shipped = shipped.replace(tzinfo=datetime.timezone.utc)
+            cutoff = datetime.datetime.now(
+                datetime.timezone.utc
+            ) - datetime.timedelta(days=PAST_MILESTONE_GRACE_DAYS)
+            if shipped < cutoff:
+                return PAST_SCHEDULE_CACHE_TIME
+        except ValueError:
+            pass
+    return SCHEDULE_CACHE_TIME
 
 
 def fetch_chrome_release_info(version):
     """Fetches release information for a specific Chrome version from Omaha."""
-    key = 'chromerelease|%s' % version
+    key = chrome_release_cache_key(version)
 
     data = rediscache.get(key)
     if data is None:
@@ -178,7 +204,7 @@ def fetch_chrome_release_info(version):
                         del data['feature_freeze']
                     if 'ldaps' in data:
                         del data['ldaps']
-                    rediscache.set(key, data, time=SCHEDULE_CACHE_TIME)
+                    rediscache.set(key, data, time=_schedule_cache_ttl(data))
             except ValueError:
                 pass  # Handled by next statement
 
