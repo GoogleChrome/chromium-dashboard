@@ -868,7 +868,8 @@ class BackfillShippingYear(FlaskHandler):
             earliest = stage_helpers.find_earliest_milestone(feature_stages)
             if earliest:
                 year = stage_helpers.look_up_year(earliest)
-                all_features_shipping_year[fid] = year
+                if year is not None:
+                    all_features_shipping_year[fid] = year
 
         return all_features_shipping_year
 

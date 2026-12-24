@@ -15,10 +15,12 @@
 
 """Provides helper functions for managing and retrieving FeatureEntry stages."""
 
+import logging
 from collections import defaultdict
 from datetime import datetime
 from typing import TypedDict
 
+import requests
 from google.cloud import ndb  # type: ignore
 
 from framework import utils
@@ -268,20 +270,28 @@ LAST_MILESTONE_TO_YEAR: dict[int, int] = {
 }
 
 
-def look_up_year(milestone: int) -> int:
-    """Return the calendar year in which a feature shipped."""
+def look_up_year(milestone: int) -> int | None:
+    """Return the shipping year, or None if the schedule is unavailable."""
     for last_milestone_of_year, year in LAST_MILESTONE_TO_YEAR.items():
         if milestone <= last_milestone_of_year:
             return year
 
-    release_info = fetchchannels.fetch_chrome_release_info(milestone)
-    if release_info and 'final_beta' in release_info:
-        shipping_date_str = release_info['final_beta']
-        shipping_date = datetime.strptime(
-            shipping_date_str, utils.CHROMIUM_SCHEDULE_DATE_FORMAT
-        ).date()
-        shipping_year = shipping_date.year
-    return shipping_year
+    try:
+        release_info = fetchchannels.fetch_chrome_release_info(milestone)
+    except requests.RequestException as e:
+        logging.warning('Could not fetch schedule for M%d: %s', milestone, e)
+        return None
+
+    final_beta = release_info.get('final_beta') if release_info else None
+    if isinstance(final_beta, str):
+        try:
+            return datetime.strptime(
+                final_beta, utils.CHROMIUM_SCHEDULE_DATE_FORMAT
+            ).year
+        except ValueError:
+            pass
+    logging.warning('Missing or invalid final_beta for M%d', milestone)
+    return None
 
 
 def find_earliest_milestone(stages: list[Stage]) -> int | None:

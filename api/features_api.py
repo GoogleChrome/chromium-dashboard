@@ -481,7 +481,7 @@ class FeaturesAPI(basehandlers.EntitiesAPIHandler):
             )
             if earliest:
                 year = stage_helpers.look_up_year(earliest)
-                if year != feature.shipping_year:
+                if year is not None and year != feature.shipping_year:
                     changed_fields.append(
                         ('shipping_year', feature.shipping_year, year)
                     )
