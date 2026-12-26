@@ -15,6 +15,7 @@
 """Tests for the metricsdata API module, verifying timeline data retrieval and formatting."""
 
 import datetime
+import json
 from unittest import mock
 
 import flask
@@ -133,6 +134,114 @@ class PopularityTimelineHandlerTests(testing_config.CustomTestCase):
             actual_datapoints = self.handler.get_template_data()
         self.assertEqual(1, len(actual_datapoints))
         self.assertEqual(0.01234568, actual_datapoints[0]['day_percentage'])
+
+    def test_get__caches_serialized_json_by_precision(self):
+        """Timeline GET caches compact JSON separately for rounded and full."""
+        app = flask.Flask(__name__)
+        app.secret_key = 'test-secret'
+        app.add_url_rule(
+            '/data/timeline/csspopularity',
+            view_func=metricsdata.PopularityTimelineHandler.as_view('pop'),
+        )
+        client = app.test_client()
+
+        testing_config.sign_out()
+        resp = client.get('/data/timeline/csspopularity?bucket_id=1')
+        self.assertEqual(200, resp.status_code)
+        self.assertEqual('application/json', resp.mimetype)
+        self.assertEqual(0.01234568, resp.get_json()[0]['day_percentage'])
+        self.assertEqual('public, max-age=3600', resp.headers['Cache-Control'])
+        self.assertEqual('Cookie', resp.headers['Vary'])
+        self.assertNotIn('Set-Cookie', resp.headers)
+
+        cached_rounded = rediscache.get(
+            'metrics|css_pop_timeline|json|rounded|1'
+        )
+        self.assertIsInstance(cached_rounded, str)
+        self.assertEqual(resp.get_data(as_text=True), cached_rounded)
+
+        # Signed-in Googler gets full precision and a private response.
+        testing_config.sign_in('user@google.com', 111)
+        resp_g = client.get('/data/timeline/csspopularity?bucket_id=1')
+        self.assertEqual(200, resp_g.status_code)
+        self.assertEqual(0.0123456789, resp_g.get_json()[0]['day_percentage'])
+        self.assertEqual(
+            'private, max-age=3600', resp_g.headers['Cache-Control']
+        )
+        cached_full = rediscache.get('metrics|css_pop_timeline|json|full|1')
+        self.assertIsInstance(cached_full, str)
+        self.assertEqual(
+            0.0123456789, json.loads(cached_full)[0]['day_percentage']
+        )
+
+        # Subsequent anonymous hit still gets rounded JSON without querying.
+        testing_config.sign_out()
+        with mock.patch.object(
+            metricsdata.PopularityTimelineHandler, 'make_query'
+        ) as mock_query:
+            resp2 = client.get('/data/timeline/csspopularity?bucket_id=1')
+        mock_query.assert_not_called()
+        self.assertEqual(0.01234568, resp2.get_json()[0]['day_percentage'])
+
+    def test_get__cookie_forces_private_cache(self):
+        """Requests carrying a Cookie header are never marked public."""
+        app = flask.Flask(__name__)
+        app.secret_key = 'test-secret'
+        app.add_url_rule(
+            '/data/timeline/csspopularity',
+            view_func=metricsdata.PopularityTimelineHandler.as_view('pop'),
+        )
+        client = app.test_client()
+
+        testing_config.sign_out()
+        client.set_cookie('session', 'stale')
+        resp = client.get('/data/timeline/csspopularity?bucket_id=1')
+        self.assertEqual(200, resp.status_code)
+        self.assertEqual('private, max-age=3600', resp.headers['Cache-Control'])
+
+    @mock.patch('settings.UNIT_TEST_MODE', False)
+    @mock.patch('api.metricsdata.users.get_current_user')
+    def test_get__anonymous_non_unit_test_skips_session(self, mock_get_user):
+        """Without cookies outside unit-test mode, session lookup is skipped."""
+        app = flask.Flask(__name__)
+        app.secret_key = 'test-secret'
+        app.add_url_rule(
+            '/data/timeline/csspopularity',
+            view_func=metricsdata.PopularityTimelineHandler.as_view('pop'),
+        )
+        resp = app.test_client().get('/data/timeline/csspopularity?bucket_id=1')
+        self.assertEqual(200, resp.status_code)
+        self.assertEqual('public, max-age=3600', resp.headers['Cache-Control'])
+        self.assertEqual('Cookie', resp.headers['Vary'])
+        self.assertNotIn('Set-Cookie', resp.headers)
+        mock_get_user.assert_not_called()
+
+    def test_get__empty_bucket_is_cached(self):
+        """Empty buckets cache '[]' so repeated lookups skip Datastore."""
+        testing_config.sign_out()
+        with test_app.test_request_context(
+            '/data/timeline/csspopularity?bucket_id=999'
+        ):
+            self.assertEqual([], self.handler.get_template_data())
+        self.assertEqual(
+            '[]', rediscache.get('metrics|css_pop_timeline|json|rounded|999')
+        )
+
+    def test_get__signed_in_nongoogler_is_private_and_rounded(self):
+        """Signed-in non-Googlers get rounded JSON with private Cache-Control."""
+        app = flask.Flask(__name__)
+        app.secret_key = 'test-secret'
+        app.add_url_rule(
+            '/data/timeline/csspopularity',
+            view_func=metricsdata.PopularityTimelineHandler.as_view('pop'),
+        )
+        client = app.test_client()
+
+        testing_config.sign_in('user@example.com', 222)
+        resp = client.get('/data/timeline/csspopularity?bucket_id=1')
+        self.assertEqual(200, resp.status_code)
+        self.assertEqual(0.01234568, resp.get_json()[0]['day_percentage'])
+        self.assertEqual('private, max-age=3600', resp.headers['Cache-Control'])
 
 
 class CSSPopularityHandlerTests(testing_config.CustomTestCase):
