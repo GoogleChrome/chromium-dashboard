@@ -78,7 +78,7 @@
     "dot-prop": ">=10.2.0",
     "eslint": "^10.14.0",
     "eslint-config-prettier": "^10.1.8",
-    "glob-parent": ">=6.0.2",
+    "glob-parent": ">=7.0.0",
     "gts": "^7.0.0",
     "ini": ">=7.0.0",
     "kind-of": ">=6.0.3",
