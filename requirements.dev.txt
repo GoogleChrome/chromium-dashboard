@@ -40,7 +40,9 @@ pathspec==1.1.1
 pip-tools==7.7.0
     # via -r requirements.dev.in
 pluggy==1.6.0
-    # via pytest
+    # via
+    #   pytest
+    #   pytest-xdist
 pycparser==3.0
     # via cffi
 pygments==2.20.0
@@ -53,7 +55,7 @@ pytest==9.2.0
     # via
     #   -r requirements.dev.in
     #   pytest-xdist
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0
     # via -r requirements.dev.in
 ruff==0.17.6
     # via -r requirements.dev.in

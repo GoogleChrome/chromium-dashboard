@@ -7,7 +7,7 @@ gunicorn==27.0.1
 mypy==2.4.1
 pip-tools>=7.7.0
 pytest==9.2.0
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0
 ruff==0.17.6
 types-protobuf
 types-pytz
