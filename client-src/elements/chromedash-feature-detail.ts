@@ -58,7 +58,7 @@ import {
   renderValue,
 } from './utils.js';
 
-import {property, state} from 'lit/decorators.js';
+import {eventOptions, property, state} from 'lit/decorators.js';
 import {SHARED_STYLES} from '../css/shared-css.js';
 import {Feature, FeatureLink, StageDict, User} from '../js-src/cs-client.js';
 import './chromedash-activity-log.js';
@@ -154,6 +154,11 @@ export class ChromedashFeatureDetail extends LitElement {
         .description,
         .gates {
           padding: 8px 16px;
+        }
+
+        sl-details.stage::part(summary) {
+          -webkit-user-select: text;
+          user-select: text;
         }
 
         sl-details sl-button,
@@ -472,6 +477,23 @@ export class ChromedashFeatureDetail extends LitElement {
     }
   }
 
+  // A drag over the title also fires a click. Intercept it before Shoelace
+  // toggles the panel, and prevent the native <summary> toggle as well.
+  @eventOptions({capture: true})
+  handleStageClick(event: MouseEvent) {
+    if (event.target !== event.currentTarget) return;
+    const [target] = event.composedPath();
+    const selection = window.getSelection();
+    if (
+      target instanceof Node &&
+      selection?.toString() &&
+      selection.containsNode(target, true)
+    ) {
+      event.stopPropagation();
+      event.preventDefault();
+    }
+  }
+
   renderSection(
     summary: string,
     content: TemplateResult,
@@ -484,6 +506,7 @@ export class ChromedashFeatureDetail extends LitElement {
       <sl-details
         id=${stageId ? `stage-${stageId}` : nothing}
         summary=${summary}
+        @click=${isStage ? this.handleStageClick : nothing}
         @sl-after-show=${this.updateCollapsed}
         @sl-after-hide=${this.updateCollapsed}
         ?open=${isActive || defaultOpen}

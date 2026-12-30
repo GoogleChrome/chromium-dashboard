@@ -15,6 +15,8 @@
  */
 
 import {assert, fixture} from '@open-wc/testing';
+import type {SlDetails} from '@shoelace-style/shoelace';
+import '@shoelace-style/shoelace/dist/components/details/details.js';
 import {html} from 'lit';
 import sinon from 'sinon';
 import {ChromedashFeatureDetail} from './chromedash-feature-detail.js';
@@ -57,6 +59,40 @@ describe('chromedash-feature-detail', () => {
     );
     assert.exists(component);
     assert.instanceOf(component, ChromedashFeatureDetail);
+  });
+
+  it('lets users select a stage title without toggling the stage', async () => {
+    const stage = {id: 20, stage_type: 160, extensions: []};
+    const processStage = {
+      stage_type: 160,
+      name: 'Prepare to ship',
+      actions: [],
+    };
+    const component = await fixture<ChromedashFeatureDetail>(html`
+      <chromedash-feature-detail
+        .feature=${{...feature, stages: [stage]}}
+        .process=${{stages: [processStage]}}
+        .gates=${[]}
+      ></chromedash-feature-detail>
+    `);
+    const details =
+      component.renderRoot.querySelector<SlDetails>('sl-details.stage')!;
+    await details.updateComplete;
+    const title =
+      details.shadowRoot!.querySelector<HTMLElement>('[part="summary"]')!;
+    assert.equal(getComputedStyle(title).userSelect, 'text');
+
+    const selection = window.getSelection()!;
+    selection.selectAllChildren(title);
+    try {
+      title.click();
+      assert.equal(selection.toString(), processStage.name);
+      assert.isFalse(details.open);
+    } finally {
+      selection.removeAllRanges();
+    }
+    title.click();
+    assert.isTrue(details.open);
   });
 
   it('can identify active gates', async () => {
