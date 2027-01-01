@@ -14,6 +14,10 @@
 
 """Tests for the FeatureEntry stage helper functions."""
 
+from unittest import mock
+
+import requests
+
 import testing_config  # Must be imported before the module under test.
 from internals import core_enums, stage_helpers
 from internals.core_models import FeatureEntry, MilestoneSet, Stage
@@ -112,9 +116,31 @@ class StageHelpers_Milestones_Test(testing_config.CustomTestCase):
         self.assertEqual(2024, stage_helpers.look_up_year(131))
         self.assertEqual(2024, stage_helpers.look_up_year(132))
 
-    def test_look_up_year__chromiumdash(self):
+    @mock.patch('internals.fetchchannels.fetch_chrome_release_info')
+    def test_look_up_year__chromiumdash(self, mock_fetch):
         """We can retrieve the year in which a milestone will ship."""
+        mock_fetch.return_value = {'final_beta': '2025-08-20T00:00:00'}
         self.assertEqual(2025, stage_helpers.look_up_year(140))
+        mock_fetch.assert_called_once_with(140)
+
+    @mock.patch('internals.fetchchannels.fetch_chrome_release_info')
+    def test_look_up_year__missing_or_invalid_date(self, mock_fetch):
+        """An incomplete schedule cannot tell us the shipping year."""
+        for info in (
+            None,
+            {},
+            {'mstone': 140},
+            {'final_beta': None},
+            {'final_beta': 'bad'},
+        ):
+            with self.subTest(info=info):
+                mock_fetch.return_value = info
+                self.assertIsNone(stage_helpers.look_up_year(140))
+
+    @mock.patch('requests.get', side_effect=requests.Timeout)
+    def test_look_up_year__timeout(self, mock_get):
+        """A Chromium Dash timeout leaves the shipping year unknown."""
+        self.assertIsNone(stage_helpers.look_up_year(140))
 
     def test_find_earliest_milestone__no_stages(self):
         """An empty list of stages has no earliest milestone."""

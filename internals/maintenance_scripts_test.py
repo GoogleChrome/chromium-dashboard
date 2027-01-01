@@ -1014,8 +1014,10 @@ class BackfillShippingYearTest(testing_config.CustomTestCase):
     @mock.patch(
         'internals.stage_helpers.get_all_shipping_stages_with_milestones'
     )
-    def test_calc_all_shipping_years__some(self, mock_gasswm: mock.MagicMock):
+    @mock.patch('internals.fetchchannels.fetch_chrome_release_info')
+    def test_calc_all_shipping_years__some(self, mock_fetch, mock_gasswm):
         """We can calculate a dict of earliest milestones for a set of stages."""
+        mock_fetch.return_value = {'final_beta': '2028-01-05T00:00:00'}
         mock_gasswm.return_value = [
             self.stage_1_1,
             self.stage_2_1,
@@ -1026,6 +1028,11 @@ class BackfillShippingYearTest(testing_config.CustomTestCase):
         actual = self.handler.calc_all_shipping_years()
         expected = {22222: 2023, 33333: 2024, 44444: 2028}
         self.assertEqual(expected, actual)
+
+        mock_fetch.return_value = {}
+        self.assertEqual(
+            {22222: 2023, 33333: 2024}, self.handler.calc_all_shipping_years()
+        )
 
 
 class BackfillActivityLogTypeTest(testing_config.CustomTestCase):

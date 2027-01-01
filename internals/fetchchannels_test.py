@@ -26,6 +26,25 @@ from internals import fetchchannels
 class ChannelsAPITest(testing_config.CustomTestCase):
     """Tests for the channels API."""
 
+    @mock.patch('settings.PLAYWRIGHT_MODE', True)
+    @mock.patch('requests.get')
+    def test_fetch_chrome_release_info__playwright(self, mock_get):
+        """Playwright gets a repeatable schedule without contacting Chromium Dash."""
+        info = fetchchannels.fetch_chrome_release_info(152)
+        self.assertEqual(info, fetchchannels.fetch_chrome_release_info(152))
+        other = fetchchannels.fetch_chrome_release_info(153)
+        mock_get.assert_not_called()
+        self.assertEqual(152, info['mstone'])
+        self.assertEqual(152, info['version'])
+        self.assertNotEqual(info['stable_date'], other['stable_date'])
+        for field in (
+            'branch_point',
+            'earliest_beta',
+            'latest_beta',
+            'final_beta',
+        ):
+            self.assertTrue(info[field])
+
     @mock.patch('requests.get')
     def test_fetch_chrome_release_info__found(self, mock_requests_get):
         """We can get channel data from the chromiumdash app."""
@@ -68,6 +87,18 @@ class ChannelsAPITest(testing_config.CustomTestCase):
             },
             actual,
         )
+
+    @mock.patch('requests.get')
+    def test_fetch_chrome_release_info__empty_schedule(self, mock_requests_get):
+        """An empty milestone list returns the placeholder schedule."""
+        for content in ('{"mstones": []}', '{"mstones": [null]}', 'null'):
+            with self.subTest(content=content):
+                mock_requests_get.return_value = testing_config.Blank(
+                    status_code=200, content=content
+                )
+                info = fetchchannels.fetch_chrome_release_info(140)
+                self.assertEqual(140, info['mstone'])
+                self.assertIsNone(info['stable_date'])
 
     @mock.patch('requests.get')
     def test_fetch_chrome_release_info__error(self, mock_requests_get):
