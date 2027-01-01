@@ -18,7 +18,11 @@
 __author__ = 'ericbidelman@chromium.org (Eric Bidelman)'
 
 import datetime
+import json
 import logging
+from typing import Any
+
+import flask
 
 import settings
 from framework import basehandlers, rediscache, users
@@ -32,10 +36,11 @@ def _is_googler(user):
     return user and user.email().endswith('@google.com')
 
 
-def _datapoints_to_json_dicts(datapoints):
-    user = users.get_current_user()
-    # Don't show raw percentages if user is not a googler.
-    full_precision = _is_googler(user)
+def _datapoints_to_json_dicts(datapoints, full_precision=None):
+    if full_precision is None:
+        user = users.get_current_user()
+        # Don't show raw percentages if user is not a googler.
+        full_precision = _is_googler(user)
 
     json_dicts = [
         {
@@ -59,6 +64,8 @@ class TimelineHandler(basehandlers.FlaskHandler):
     HTTP_CACHE_TYPE = 'private'
     JSONIFY = True
     CACHE_PREFIX = 'metrics|'
+    CACHE_KEY: str
+    MODEL_CLASS: Any
 
     def make_query(self, bucket_id):
         """Create a datastore query."""
@@ -74,27 +81,76 @@ class TimelineHandler(basehandlers.FlaskHandler):
             )
         return query
 
-    def get_template_data(self, **kwargs):
-        """Get template data for rendering."""
+    def _get_timeline_json(self, full_precision: bool) -> str:
+        """Return compact serialized JSON for the requested bucket_id."""
         bucket_id = self.get_int_arg('bucket_id')
         if bucket_id is None:
             # TODO(jrobbins): Why return [] instead of 400?
-            return []
+            return '[]'
 
-        cache_key = '%s|%s' % (self.CACHE_KEY, bucket_id)
+        precision = 'full' if full_precision else 'rounded'
+        # Keep keys under CACHE_PREFIX ('metrics|') so fetchmetrics's periodic
+        # delete_keys_with_prefix('metrics') continues to invalidate them.
+        cache_key = f'{self.CACHE_KEY}|json|{precision}|{bucket_id}'
+        cached_json = rediscache.get(cache_key)
+        if cached_json is not None:
+            return cached_json
 
-        datapoints = rediscache.get(cache_key)
+        query = self.make_query(bucket_id)
+        query = query.order(self.MODEL_CLASS.date)
+        datapoints = query.fetch(None)  # All matching results.
 
-        if not datapoints:
-            query = self.make_query(bucket_id)
-            query = query.order(self.MODEL_CLASS.date)
-            datapoints = query.fetch(None)  # All matching results.
+        payload = json.dumps(
+            _datapoints_to_json_dicts(datapoints, full_precision),
+            separators=(',', ':'),
+        )
+        rediscache.set(cache_key, payload, time=CACHE_AGE)
+        return payload
 
-            # Remove outliers if percentage is not between 0-1.
-            # datapoints = filter(lambda x: 0 <= x.day_percentage <= 1, datapoints)
-            rediscache.set(cache_key, datapoints, time=CACHE_AGE)
+    def get(self, *args, **kwargs):
+        """Serve pre-serialized timeline JSON without re-encoding on cache hits."""
+        if self.request.host.startswith('www.'):
+            location = self.request.url.replace('www.', '', 1)
+            logging.info('Striping www and redirecting to %r', location)
+            return self.redirect(location)
 
-        return _datapoints_to_json_dicts(datapoints)
+        # Serve as publicly cacheable only when the request has no cookies and
+        # no signed-in user. Skip FlaskHandler.get_headers()'s
+        # `session.permanent = True` so Flask does not emit `Set-Cookie` (which
+        # would prevent shared caches from storing the response).
+        if not settings.UNIT_TEST_MODE and not self.request.cookies:
+            is_public = True
+            full_precision = False
+        else:
+            user = users.get_current_user()
+            full_precision = bool(_is_googler(user))
+            is_public = user is None and not self.request.cookies
+
+        payload = self._get_timeline_json(full_precision)
+        response = flask.current_app.response_class(
+            payload, mimetype='application/json'
+        )
+        if is_public:
+            headers = {
+                'Strict-Transport-Security': (
+                    'max-age=63072000; includeSubDomains; preload'
+                ),
+                'X-UA-Compatible': 'IE=Edge,chrome=1',
+                'X-Frame-Options': 'DENY',
+                'Cache-Control': (
+                    f'public, max-age={settings.DEFAULT_CACHE_TIME}'
+                ),
+                'Vary': 'Cookie',
+            }
+            return response, headers
+
+        users.refresh_user_session()
+        return response, self.get_headers()
+
+    def get_template_data(self, **kwargs):
+        """Get template data for rendering."""
+        full_precision = bool(_is_googler(users.get_current_user()))
+        return json.loads(self._get_timeline_json(full_precision))
 
 
 class PopularityTimelineHandler(TimelineHandler):
