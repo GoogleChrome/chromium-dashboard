@@ -21,6 +21,7 @@ import werkzeug.exceptions  # Flask HTTP stuff.
 
 import testing_config  # Must be imported first
 from api import channels_api
+from framework import rediscache
 
 test_app = flask.Flask(__name__)
 
@@ -319,3 +320,44 @@ class ChannelsAPITest(testing_config.CustomTestCase):
             actual_response = self.handler.do_get()
 
         self.assertEqual(expected, actual_response)
+
+    def test_do_get__range_too_large(self):
+        """Test do_get rejects milestone ranges wider than MAX_MILESTONE_RANGE."""
+        too_wide = channels_api.MAX_MILESTONE_RANGE + 1
+        with test_app.test_request_context(
+            f'{self.request_path}?start=1&end={too_wide}'
+        ):
+            with self.assertRaises(werkzeug.exceptions.BadRequest) as cm:
+                self.handler.do_get()
+            self.assertEqual(400, cm.exception.code)
+            self.assertIn('exceeds maximum', cm.exception.description)
+
+    def test_do_get__range_at_limit(self):
+        """Test do_get accepts a milestone range equal to MAX_MILESTONE_RANGE."""
+        at_limit = channels_api.MAX_MILESTONE_RANGE
+        with test_app.test_request_context(
+            f'{self.request_path}?start=1&end={at_limit}'
+        ):
+            actual = self.handler.do_get()
+        self.assertEqual(at_limit, len(actual))
+
+    @mock.patch('internals.fetchchannels.fetch_chrome_release_info')
+    def test_construct_specified_milestones_details__uses_batch_cache(
+        self, mock_fetch
+    ):
+        """Cached milestones are read via get_multi; only misses are fetched."""
+        rediscache.set('chromerelease|10', {'mstone': 10, 'cached': True})
+        rediscache.set('chromerelease|12', {'mstone': 12, 'cached': True})
+        mock_fetch.side_effect = lambda m: {'mstone': m, 'cached': False}
+
+        actual = channels_api.construct_specified_milestones_details(10, 12)
+
+        self.assertEqual(
+            {
+                10: {'mstone': 10, 'cached': True},
+                11: {'mstone': 11, 'cached': False},
+                12: {'mstone': 12, 'cached': True},
+            },
+            actual,
+        )
+        mock_fetch.assert_called_once_with(11)

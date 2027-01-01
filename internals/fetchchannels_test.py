@@ -14,6 +14,7 @@
 
 """Tests for the fetchchannels module, verifying the fetching of Chrome release info."""
 
+import datetime
 import json
 from unittest import mock
 
@@ -48,6 +49,54 @@ class ChannelsAPITest(testing_config.CustomTestCase):
         actual = fetchchannels.fetch_chrome_release_info(90)
 
         self.assertEqual({'everything else': 'kept'}, actual)
+
+    @mock.patch('internals.fetchchannels.rediscache.set')
+    @mock.patch('internals.fetchchannels.rediscache.get', return_value=None)
+    @mock.patch('requests.get')
+    def test_fetch_chrome_release_info__past_milestone_longer_ttl(
+        self, mock_requests_get, _mock_get, mock_set
+    ):
+        """Long-shipped milestones are cached for PAST_SCHEDULE_CACHE_TIME."""
+        old_date = (
+            datetime.datetime.now(datetime.timezone.utc)
+            - datetime.timedelta(days=120)
+        ).strftime('%Y-%m-%dT00:00:00')
+        mock_requests_get.return_value = testing_config.Blank(
+            status_code=200,
+            content=json.dumps({'mstones': [{'stable_date': old_date}]}),
+        )
+
+        fetchchannels.fetch_chrome_release_info(105)
+
+        mock_set.assert_called_once_with(
+            'chromerelease|105',
+            {'stable_date': old_date},
+            time=fetchchannels.PAST_SCHEDULE_CACHE_TIME,
+        )
+
+    @mock.patch('internals.fetchchannels.rediscache.set')
+    @mock.patch('internals.fetchchannels.rediscache.get', return_value=None)
+    @mock.patch('requests.get')
+    def test_fetch_chrome_release_info__upcoming_milestone_default_ttl(
+        self, mock_requests_get, _mock_get, mock_set
+    ):
+        """Recent/upcoming milestones keep SCHEDULE_CACHE_TIME."""
+        future_date = (
+            datetime.datetime.now(datetime.timezone.utc)
+            + datetime.timedelta(days=30)
+        ).strftime('%Y-%m-%dT00:00:00')
+        mock_requests_get.return_value = testing_config.Blank(
+            status_code=200,
+            content=json.dumps({'mstones': [{'stable_date': future_date}]}),
+        )
+
+        fetchchannels.fetch_chrome_release_info(200)
+
+        mock_set.assert_called_once_with(
+            'chromerelease|200',
+            {'stable_date': future_date},
+            time=fetchchannels.SCHEDULE_CACHE_TIME,
+        )
 
     @mock.patch('requests.get')
     def test_fetch_chrome_release_info__not_found(self, mock_requests_get):
