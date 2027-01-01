@@ -100,6 +100,20 @@ send requests to user@example.com or just check out request.net`;
       compareAutolinkResult(result, expected);
     });
 
+    it('keeps backticks and punctuation outside links', async () => {
+      const text = 'See `who/me`, then `https://example.com/a%60b`.';
+      const el = await fixture<HTMLElement>(html`<div>${autolink(text)}</div>`);
+      const links = el.querySelectorAll('chromedash-link');
+      assert.equal(el.textContent, text);
+      assert.deepEqual(
+        Array.from(links, link => [link.textContent, link.getAttribute('href')]),
+        [
+          ['who/me', 'http://who/me'],
+          ['https://example.com/a%60b', 'https://example.com/a%60b'],
+        ]
+      );
+    });
+
     it('does not change text with no links', () => {
       const before = `This is a test of the autolinking.
 go this-is-a-test.

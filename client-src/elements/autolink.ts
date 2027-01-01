@@ -60,6 +60,7 @@ const LINK_TRAILING_CHARS = [
   ['{', '}'],
   ["'", "'"],
   ['"', '"'],
+  ['`', '`'],
 ] as const;
 const GOOG_SHORT_LINK_RE =
   /^(b|t|o|omg|cl|cr|go|g|shortn|who|teams|fxr|fxrev|fxb|tqr)\/.*/gi;
